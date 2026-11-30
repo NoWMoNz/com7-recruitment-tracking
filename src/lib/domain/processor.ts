@@ -305,16 +305,20 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
     mark("Import_Transfer", rowNumber);
   }
 
-  // 5. Store closures: on close_date, every open requisition of the store is cancelled. Offers can't be
-  //    cancelled automatically (someone was promised a job), so they go to review.
+  // 5. Store closures: once a store is marked Closed, every open requisition of it is cancelled whatever month
+  //    its close_date is in: on close_date when that has passed, today when it is still ahead (so it leaves the
+  //    open count now). A close_date alone on a store not marked Closed still waits for that day.
+  //    Offers can't be cancelled automatically (someone was promised a job), so they go to review.
   for (const b of input.branches) {
-    if (!b.close_date || b.close_date > today) continue;
+    const due = !!b.close_date && b.close_date <= today;
+    if (b.status !== "Closed" && !due) continue;
+    const closedOn = due ? b.close_date! : today;
     for (const r of reqs.values()) {
       if (r.branch_code !== b.branch_code) continue;
       if (OPEN.includes(r.status)) {
         const from = r.status;
-        patchReq(r.id, { status: "Cancel", status_date: b.close_date, closed_at: b.close_date });
-        addLog({ req_id: r.id, from_status: from, to_status: "Cancel", effective_date: b.close_date, note: "ร้านปิด", ref_id: `CLOSE:${b.branch_code}` });
+        patchReq(r.id, { status: "Cancel", status_date: closedOn, closed_at: closedOn });
+        addLog({ req_id: r.id, from_status: from, to_status: "Cancel", effective_date: closedOn, note: "ร้านปิด", ref_id: `CLOSE:${b.branch_code}` });
         s.cancelled++;
         for (const a of input.approvals) {
           if (a.req_id === r.id && a.status === "Pending") {

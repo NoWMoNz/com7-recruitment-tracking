@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth/session-user";
 import { normalizeEmail } from "@/lib/domain/permissions";
 import { todayBangkok } from "@/lib/domain/dates";
 import { keyOf, planNewRequisitions, planRequisitionEdit, validateMaster, type FormInput, type MasterEntity } from "@/lib/domain/master";
+import { runProcessor } from "@/lib/processor/run";
 import { getRepo } from "@/lib/repo";
 import { CONFLICT, fail, GONE, newId, writeError, type ActionResult } from "../action-utils";
 
@@ -33,6 +34,15 @@ export async function saveMaster(entity: MasterEntity, originalKey: string | nul
     else await repo.append(entity, [plan.value as never]);
   } catch (e) {
     return writeError(e);
+  }
+  // A shop just marked Closed leaves the open count at once (the same run as the Process page's button).
+  if (entity === "Branches" && plan.value.status === "Closed") {
+    try {
+      await runProcessor(viewer.email);
+    } catch (e) {
+      console.error("[master] shop closed but processing failed", e);
+      return fail("บันทึกร้านปิดแล้ว แต่ยกเลิกตำแหน่งว่างไม่สำเร็จ ไปที่หน้า \"ประมวลผลข้อมูล\" แล้วกดประมวลผลอีกครั้ง");
+    }
   }
   return { ok: true };
 }

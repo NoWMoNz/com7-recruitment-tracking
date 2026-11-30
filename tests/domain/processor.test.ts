@@ -171,9 +171,23 @@ describe("store closures", () => {
     expect(nothingToDo(planProcessing(applied(i, plan)))).toBe(0);
   });
 
-  test("a close date in the future does nothing yet", () => {
+  test("a close date in the future on a store not marked Closed does nothing yet", () => {
     const plan = planProcessing(input({ branches: [branch({ branch_code: "BKK-012", close_date: "2026-12-01" })], requisitions: [req({ id: "V1" })] }));
     expect(plan.reqUpdate).toEqual([]);
+  });
+
+  test("a store marked Closed is cancelled now even when its close date is months ahead", () => {
+    const i = input({ branches: [branch({ branch_code: "BKK-012", status: "Closed", close_date: "2027-03-31" })], requisitions: [req({ id: "V1" }), req({ id: "O1", status: "Offer", offer_id: "OF1" })], offers: [offer({ id: "OF1", req_id: "O1" })] });
+    const plan = planProcessing(i);
+    expect(plan.reqUpdate).toMatchObject([{ id: "V1", patch: { status: "Cancel", status_date: today, closed_at: today } }]);
+    expect(plan.logAppend).toMatchObject([{ req_id: "V1", to_status: "Cancel", effective_date: today, note: "ร้านปิด" }]);
+    expect(plan.reviewAppend).toMatchObject([{ type: "OfferAtClosedStore", ref: "CLOSE:BKK-012:O1" }]);
+    expect(nothingToDo(planProcessing(applied(i, plan)))).toBe(0);
+  });
+
+  test("a store marked Closed with no close date is cancelled today", () => {
+    const plan = planProcessing(input({ branches: [branch({ branch_code: "BKK-012", status: "Closed" })], requisitions: [req({ id: "V1" })] }));
+    expect(plan.reqUpdate).toMatchObject([{ id: "V1", patch: { status: "Cancel", status_date: today } }]);
   });
 });
 

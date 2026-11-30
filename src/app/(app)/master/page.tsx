@@ -85,7 +85,7 @@ async function MasterContent({ tab }: { tab: Tab }) {
             { name: "ta", label: "TA", type: "text", hint: "ชื่อ TA ตาม Database (Zone TA) เช่น Chuthathip" },
             { name: "status", label: "สถานะ", type: "select", required: true, options: BRANCH_STATUSES.map((s) => ({ value: s, label: s })) },
             { name: "open_date", label: "วันเปิดร้าน", type: "date", showWhen: { field: "status", not: "Closed" } },
-            { name: "close_date", label: "วันปิดร้าน", type: "date", required: true, showWhen: { field: "status", is: "Closed" }, hint: "ถึงวันนี้ ตำแหน่งที่ยังเปิดจะถูกยกเลิกอัตโนมัติ" },
+            { name: "close_date", label: "วันปิดร้าน", type: "date", required: true, showWhen: { field: "status", is: "Closed" }, hint: "บันทึกแล้วตำแหน่งที่ยังเปิดของร้านนี้จะถูกยกเลิกทันที ไม่ว่าวันปิดจะเป็นเดือนไหน (คนที่ Offer ไว้จะส่งไปให้ตรวจ)" },
           ]}
           blank={{ status: "Open" }}
         />

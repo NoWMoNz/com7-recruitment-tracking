@@ -8,12 +8,19 @@
  *   Positions       ทุกตำแหน่ง พร้อมรหัสจากชีต Quota01_Summary
  *   Quota           โควต้าและคนปัจจุบันของทุกสาขา × ตำแหน่ง (วางทับแท็บ Quota ทั้งแท็บทุกครั้งที่ import)
  *   Import_Initial  1 แถวต่อ 1 อัตราที่ขาด (สถานะ Vacancy, วันที่แจ้งสรรหา = วันที่ของรายงาน) ไม่รวมร้านที่ปิดแล้ว
+ * กติกาเพิ่ม:
+ *   - ร้านใน EXCLUDED_SHOPS (src/lib/import/excluded-shops.ts เช่น 641) ไม่ถูกนำเข้าเลย
+ *   - ร้านที่แท็บ Branches ใน Sheet เป็น Closed อยู่แล้ว ยังเป็น Closed (วันปิดเดิม) แม้ไฟล์ HR ไม่ได้เขียนว่าปิด
+ *     (อ่าน Sheet ตาม SHEET_ID ใน .env.local; ใส่ --no-sheet เพื่อไม่อ่าน) ถ้าร้านเปิดใหม่จริง ให้แก้สถานะในแท็บ Branches ก่อน import
  * สคริปต์ไม่เขียนลง Sheet เอง: ตรวจไฟล์แล้วคัดลอกไปวางในแท็บเดียวกันของ Sheet
  */
 import { basename, dirname, extname, join } from "node:path";
 import ExcelJS from "exceljs";
 import { UNCOUNTED_POSITIONS } from "../src/lib/domain/counted-positions";
+import type { Branch, LocalDate } from "../src/lib/domain/types";
 import { allColumns, codesFromSummary, convertQuota, peopleFromZone, reportDateFromName, type QuotaRow, type ZoneRow } from "../src/lib/import/quota";
+import { createSheetsClient } from "../src/lib/sheets/google-auth";
+import { rowsToObjects } from "../src/lib/sheets/rows";
 import { TABS, type TabName } from "../src/lib/sheets/schema";
 
 type Cell = ExcelJS.CellValue;
@@ -125,6 +132,13 @@ function addTab(book: ExcelJS.Workbook, tab: TabName, rows: object[]) {
   ws.views = [{ state: "frozen", ySplit: 1 }];
 }
 
+/** Shops already Closed in the Sheet's Branches tab, with their close date. */
+async function closedInSheet(spreadsheetId: string): Promise<Map<string, LocalDate | null>> {
+  const res = await createSheetsClient().spreadsheets.values.get({ spreadsheetId, range: "Branches!A:ZZ", valueRenderOption: "UNFORMATTED_VALUE", dateTimeRenderOption: "SERIAL_NUMBER" });
+  const { rows } = rowsToObjects<Branch>(TABS.Branches, res.data.values ?? []);
+  return new Map(rows.filter((b) => b.status === "Closed" && b.branch_code).map((b) => [b.branch_code, b.close_date]));
+}
+
 const started = Date.now();
 /** Progress line with elapsed seconds, so a slow step is visible instead of looking stuck. */
 const log = (msg: string) => console.log(`[${((Date.now() - started) / 1000).toFixed(1)} วิ] ${msg}`);
@@ -151,7 +165,15 @@ async function main() {
   const zoneSheet = book.getWorksheet("Zone");
   if (!zoneSheet) console.warn("! ไม่พบชีต Zone — AM/RM จะว่าง");
   const zone = peopleFromZone(zoneSheet ? readZone(zoneSheet) : []);
-  const result = convertQuota(rows, summary.codes, date, zone.byId);
+  const sheetId = process.env.SHEET_ID;
+  let closedInSystem = new Map<string, LocalDate | null>();
+  if (args.includes("--no-sheet")) console.warn("! --no-sheet: ไม่ได้อ่านร้านที่ปิดจาก Sheet");
+  else if (!sheetId) console.warn("! ไม่มี SHEET_ID (.env.local): ไม่ได้อ่านร้านที่ปิดจาก Sheet ร้านที่ไฟล์ HR ไม่ได้เขียนว่าปิดจะเป็น Open");
+  else {
+    closedInSystem = await closedInSheet(sheetId);
+    log(`อ่านร้านที่ปิดในแท็บ Branches ได้ ${closedInSystem.size} ร้าน`);
+  }
+  const result = convertQuota(rows, summary.codes, date, zone.byId, { closedInSystem });
   const named = result.branches.filter((b) => b.am || b.rm).length;
 
   const out = new ExcelJS.Workbook();
@@ -166,6 +188,8 @@ async function main() {
   const s = result.summary;
   console.log(`วันที่รายงาน ${date}`);
   console.log(`Branches        ${s.branches} สาขา (ร้านที่ปิดแล้ว ${s.closedBranches})`);
+  if (s.keptClosed.length) console.log(`                ปิดตามระบบ (ไฟล์ HR ไม่ได้เขียนว่าปิด) ${s.keptClosed.length} ร้าน: ${s.keptClosed.join(", ")}`);
+  if (s.excluded.length) console.log(`                ไม่นำเข้า (EXCLUDED_SHOPS): ${s.excluded.join(", ")}`);
   console.log(`AM/RM           ${named} สาขามีชื่อ จาก ${s.branches}`);
   console.log(`Positions       ${s.positions} ตำแหน่ง`);
   console.log(`Quota           ${result.quota.length} บรรทัด (สาขา × ตำแหน่ง)

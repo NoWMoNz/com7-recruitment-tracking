@@ -1,5 +1,6 @@
 import { isCountedPosition } from "../domain/counted-positions";
 import type { Branch, ImportInitial, LocalDate, Position, QuotaLine } from "@/lib/domain/types";
+import { EXCLUDED_SHOPS } from "./excluded-shops";
 
 /** One line of the "All" sheet in HR's "Quota Branch" report. A line with no position is the branch total. */
 export interface QuotaRow {
@@ -37,7 +38,18 @@ export interface QuotaImport {
     closedOpenings: number;
     /** Missing people of positions left out of the counts (see UNCOUNTED_POSITIONS), left out. */
     uncountedOpenings: number;
+    /** Shops HR's file does not mark closed but the system already has as Closed: they stay closed. */
+    keptClosed: string[];
+    /** Excluded shops (see EXCLUDED_SHOPS) that the file listed and that were left out. */
+    excluded: string[];
   };
+}
+
+export interface ConvertOptions {
+  /** Shops Closed in the system's Branches tab, with their close date: a shop stays closed once closed. */
+  closedInSystem?: ReadonlyMap<string, LocalDate | null>;
+  /** Shop IDs left out entirely. Defaults to EXCLUDED_SHOPS. */
+  excludedShops?: ReadonlySet<string>;
 }
 
 const CLOSED_MARK = /\s*\(\s*ปิด\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{2,4})\s*\)\s*$/;
@@ -139,14 +151,20 @@ export function allColumns(headers: string[]): AllColumns {
 /**
  * Turns the quota report into master data and opening vacancies:
  * every branch and position it mentions, and one Import_Initial row (status Vacancy) per person short.
- * Over-staffed positions and positions without a quota create nothing.
+ * Over-staffed positions and positions without a quota create nothing. A shop is closed when HR's name says so
+ * (HR's date) or when the system already has it Closed (the system's date); excluded shops are skipped.
  */
 export function convertQuota(
   rows: QuotaRow[],
   codeByName: ReadonlyMap<string, string>,
   requestDate: LocalDate,
   people: ReadonlyMap<string, { am: string; rm: string }> = new Map(),
+  options: ConvertOptions = {},
 ): QuotaImport {
+  const closedInSystem = options.closedInSystem ?? new Map<string, LocalDate | null>();
+  const excludedShops = options.excludedShops ?? new Set(EXCLUDED_SHOPS);
+  const excluded = new Set<string>();
+  const keptClosed: string[] = [];
   const warnings: string[] = [];
   const branches = new Map<string, Branch>();
   const positions = new Map<string, Position>();
@@ -162,8 +180,17 @@ export function convertQuota(
   for (const r of rows) {
     const id = r.id.trim();
     if (!id) continue;
+    if (excludedShops.has(id)) {
+      excluded.add(id);
+      continue;
+    }
     const known = branches.get(id);
     if (!known) {
+      const hrClosed = closedDate(r.shop);
+      const systemClosed = !hrClosed && closedInSystem.has(id);
+      if (systemClosed) keptClosed.push(id);
+      const closeDate = hrClosed ?? (systemClosed ? closedInSystem.get(id)! : null);
+      const closed = Boolean(hrClosed) || systemClosed;
       branches.set(id, {
         branch_code: id,
         branch_name: branchName(r.shop) || r.shop.trim(),
@@ -172,16 +199,16 @@ export function convertQuota(
         province: r.province.trim(),
         region: r.region.trim(),
         // A closed shop keeps its branch row (history, reports) but gets its date, and no vacancies below.
-        status: closedDate(r.shop) ? "Closed" : "Open",
+        status: closed ? "Closed" : "Open",
         open_date: null,
-        close_date: closedDate(r.shop),
+        close_date: closeDate,
         am: people.get(id)?.am ?? "",
         rm: people.get(id)?.rm ?? "",
         // The shop as HR names it (the same text as the Zone sheet's Name_ column), e.g. "ID 105_Studio 7_Central_Khonkaen".
         full_name: withoutClosedMark(r.shop),
         ta: "",
       });
-      if (closedDate(r.shop)) closedIds.add(id);
+      if (closed) closedIds.add(id);
     } else if (known.region !== r.region.trim() || known.province !== r.province.trim()) {
       warnings.push(`สาขา ${id} มีภาค/จังหวัดไม่ตรงกันในไฟล์ ใช้ค่าแรก (${known.region} · ${known.province})`);
     }
@@ -234,7 +261,7 @@ export function convertQuota(
     initial,
     quota: quotaLines,
     warnings,
-    summary: { branches: branches.size, positions: positions.size, openings: initial.length, shortRows, over, closedBranches: closedIds.size, closedOpenings, uncountedOpenings },
+    summary: { branches: branches.size, positions: positions.size, openings: initial.length, shortRows, over, closedBranches: closedIds.size, closedOpenings, uncountedOpenings, keptClosed, excluded: [...excluded] },
   };
 }
 

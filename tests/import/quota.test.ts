@@ -100,6 +100,53 @@ describe("convertQuota", () => {
     expect(out.branches.map((b) => b.full_name)).toEqual(["ID 1831_BBP-MarketVillage", "ID 103_Studio 7_Paradise Park_Srinakarin"]);
   });
 
+  it("a shop already Closed in the system stays Closed with its date, though HR's file no longer marks it", () => {
+    const out = convertQuota(
+      [
+        row({ id: "2373", shop: "ID 2373_Studio7-BNN Park", position: "PIA", quota: 3, actual: 0, vacant: 3 }),
+        row({ id: "103", position: "PIA", quota: 3, actual: 1, vacant: 2 }),
+        row({ id: "1831", shop: "ID 1831_BBP-X(ปิด25/10/69)", position: "PIA", quota: 1, actual: 0, vacant: 1 }),
+      ],
+      codes,
+      "2026-11-27",
+      new Map(),
+      { closedInSystem: new Map([["2373", "2026-10-21"], ["1831", "2026-10-01"], ["999", null]]) },
+    );
+    expect(out.branches.map((b) => [b.branch_code, b.status, b.close_date])).toEqual([
+      ["2373", "Closed", "2026-10-21"],
+      ["103", "Open", null],
+      // HR's own marker and date win over the system's.
+      ["1831", "Closed", "2026-10-25"],
+    ]);
+    expect(out.initial.map((i) => i.branch_code)).toEqual(["103", "103"]);
+    expect(out.quota.map((q) => q.branch_code)).toEqual(["2373", "103", "1831"]);
+    expect(out.summary).toMatchObject({ closedBranches: 2, closedOpenings: 4, keptClosed: ["2373"] });
+  });
+
+  it("leaves out an excluded shop entirely: no branch, no quota line, no vacancy", () => {
+    const out = convertQuota(
+      [
+        row({ id: "641", shop: "ID 641_Drop Point_iCare", quota: 8, actual: 0, vacant: 8 }),
+        row({ id: "641", shop: "ID 641_Drop Point_iCare", position: "PIA", quota: 8, actual: 0, vacant: 8 }),
+        row({ id: "103", position: "PIA", quota: 3, actual: 1, vacant: 2 }),
+      ],
+      codes,
+      "2026-11-27",
+      new Map(),
+      { excludedShops: new Set(["641"]) },
+    );
+    expect(out.branches.map((b) => b.branch_code)).toEqual(["103"]);
+    expect(out.quota.map((q) => q.branch_code)).toEqual(["103"]);
+    expect(out.initial).toHaveLength(2);
+    expect(out.summary).toMatchObject({ branches: 1, excluded: ["641"] });
+  });
+
+  it("leaves out shop 641 by default", () => {
+    const out = convertQuota([row({ id: "641", shop: "ID 641_Drop Point_iCare", position: "PIA", quota: 1, vacant: 1 })], codes, "2026-11-27");
+    expect(out.branches).toEqual([]);
+    expect(out.summary.excluded).toEqual(["641"]);
+  });
+
   it("keeps quota and actual for every position line, including over, empty and closed shops", () => {
     const out = convertQuota(
       [
@@ -151,7 +198,7 @@ describe("convertQuota", () => {
       "103:PIA:2026-11-11:Vacancy",
       "105:PIA:2026-11-11:Vacancy",
     ]);
-    expect(out.summary).toEqual({ branches: 2, positions: 3, openings: 3, shortRows: 2, over: 2, closedBranches: 0, closedOpenings: 0, uncountedOpenings: 0 });
+    expect(out.summary).toEqual({ branches: 2, positions: 3, openings: 3, shortRows: 2, over: 2, closedBranches: 0, closedOpenings: 0, uncountedOpenings: 0, keptClosed: [], excluded: [] });
     expect(out.warnings).toEqual([]);
   });
 

@@ -157,6 +157,27 @@ describe("monthlyRows", () => {
     expect(live).toMatchObject({ closed: 1, remaining: 2 });
   });
 
+  test("a position on Hold at the end of the month is not new; it is new in the month it is released", () => {
+    const reqs = [
+      req({ id: "HELD", request_date: "2026-11-05", status: "Hold" }), // on Hold from the start
+      req({ id: "PAUSED", request_date: "2026-11-05", status: "Hold" }), // recruited, then put on Hold in November
+      req({ id: "BACK", request_date: "2026-11-05" }), // put on Hold and released within November: new
+      req({ id: "OPEN", request_date: "2026-11-05" }),
+    ];
+    const log = [
+      entry("HELD", "Hold", "2026-11-05"),
+      entry("PAUSED", "Hold", "2026-11-10"),
+      entry("BACK", "Hold", "2026-11-08"),
+      entry("BACK", "Vacancy", "2026-11-12", "Hold"),
+    ];
+    const [nov] = monthlyRows(data(log), reqs, "2026-11", "2026-11-30");
+    expect(nov).toMatchObject({ new: 2, hold: 0, remaining: 2 });
+    // HELD released in December: new there, not carried in.
+    const decLog = [...log, entry("HELD", "Vacancy", "2026-12-03", "Hold")];
+    const [dec] = monthlyRows(data(decLog), [{ ...reqs[0], status: "Vacancy" }, ...reqs.slice(1)], "2026-12", "2026-12-20");
+    expect(dec).toMatchObject({ carriedIn: 2, new: 1, remaining: 3 });
+  });
+
   test("TAT Meet counts offers made in the month against the position SLA", () => {
     const reqs = [req({ id: "A", request_date: "2026-10-01" }), req({ id: "B", request_date: "2026-11-01" })];
     const offers = [offer({ id: "O1", req_id: "A", offer_date: "2026-11-10" }), offer({ id: "O2", req_id: "B", offer_date: "2026-11-10" }), offer({ id: "O3", req_id: "B", offer_date: "2026-10-31" })];

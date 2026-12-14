@@ -131,6 +131,11 @@ function movedInto(r: Requisition, byReq: LogIndex, to: Status, first: LocalDate
   return entries.some((e) => e.to_status === to && e.effective_date >= first && e.effective_date <= last);
 }
 
+/** A Hold lifted back to Vacancy on a day in [first, last]. */
+function releasedFromHold(r: Requisition, byReq: LogIndex, first: LocalDate, last: LocalDate): boolean {
+  return (byReq.get(r.id) ?? []).some((e) => e.from_status === "Hold" && e.to_status === "Vacancy" && e.effective_date >= first && e.effective_date <= last);
+}
+
 function lookups(d: ReportData) {
   const branches = new Map(d.branches.map((b) => [b.branch_code, b]));
   const positions = new Map(d.positions.map((p) => [p.position_code, p]));
@@ -220,12 +225,17 @@ export function monthlyRows(
 
   for (const r of reqs) {
     const atEnd = statusAt(r, byReq, end);
+    const carriedIn = open(statusAt(r, byReq, before));
     const f = {
-      carriedIn: open(statusAt(r, byReq, before)),
-      isNew: r.request_date >= first && r.request_date <= end,
+      carriedIn,
+      // New = started being recruited in the range: requested in it, or released from Hold back to Vacancy in it.
+      // One still on Hold at the end of the range is not recruited yet, so it is not new (it counts when released).
+      isNew: !carriedIn && atEnd !== "Hold" && ((r.request_date >= first && r.request_date <= end) || releasedFromHold(r, byReq, first, end)),
       closed: movedInto(r, byReq, "Hired", first, end) || movedInto(r, byReq, "Transfer", first, end),
       cancel: movedInto(r, byReq, "Cancel", first, end),
-      hold: movedInto(r, byReq, "Hold", first, end),
+      // Paused: was being recruited when the range began and is on Hold at its end. One on Hold from the start was
+      // never new, so it is not counted here either; carried in + new − closed − cancel − hold = remaining.
+      hold: carriedIn && atEnd === "Hold",
       offerPending: atEnd === "Offer",
       remaining: open(atEnd),
     };

@@ -13,6 +13,7 @@
     "quota:import": "tsx --env-file-if-exists=.env.local scripts/quota-import.ts",
     "zone:import": "tsx --env-file=.env.local scripts/zone-import.ts",
     "hold:import": "tsx --env-file=.env.local scripts/hold-import.ts",
+    "sheet:organize": "tsx --env-file=.env.local scripts/organize-tabs.ts",
     "password:hash": "tsx scripts/hash-password.ts"
   },
   "dependencies": {

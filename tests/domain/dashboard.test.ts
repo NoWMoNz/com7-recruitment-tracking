@@ -115,14 +115,14 @@ describe("tat split and province stats", () => {
 
 describe("trend", () => {
   const months = [
-    { month: "2026-10", rows: [{ region: "ภาคกลาง", bu: "Apple", am: "ก", rm: "R", ta: "mind@example.com", new: 4, offers: 3, closed: 2, cancel: 1, hold: 0, open: 10, tatDays: 90, slaDays: 90 }, { region: "ภาคเหนือ", bu: "BaNANA", am: "ข", rm: "R", ta: "ploy@example.com", new: 1, offers: 1, closed: 1, cancel: 0, hold: 1, open: 4, tatDays: 40, slaDays: 30 }] },
-    { month: "2026-11", rows: [{ region: "ภาคกลาง", bu: "Apple", am: "ก", rm: "R", ta: "mind@example.com", new: 2, offers: 5, closed: 1, cancel: 0, hold: 0, open: 9, tatDays: 100, slaDays: 150 }] },
+    { month: "2026-10", rows: [{ region: "ภาคกลาง", bu: "Apple", am: "ก", rm: "R", ta: "mind@example.com", new: 4, offers: 3, closed: 2, cancel: 1, hold: 0, open: 10, tatOffers: 3, tatDays: 90, slaDays: 90 }, { region: "ภาคเหนือ", bu: "BaNANA", am: "ข", rm: "R", ta: "ploy@example.com", new: 1, offers: 1, closed: 1, cancel: 0, hold: 1, open: 4, tatOffers: 1, tatDays: 40, slaDays: 30 }] },
+    { month: "2026-11", rows: [{ region: "ภาคกลาง", bu: "Apple", am: "ก", rm: "R", ta: "mind@example.com", new: 2, offers: 5, closed: 1, cancel: 0, hold: 0, open: 9, tatOffers: 5, tatDays: 100, slaDays: 150 }] },
   ];
 
   test("sums every region by default", () => {
     expect(sumTrend(months, {})).toEqual([
-      { month: "2026-10", new: 5, offers: 4, closed: 3, cancel: 1, hold: 1, open: 14, tatDays: 130, slaDays: 120 },
-      { month: "2026-11", new: 2, offers: 5, closed: 1, cancel: 0, hold: 0, open: 9, tatDays: 100, slaDays: 150 },
+      { month: "2026-10", new: 5, offers: 4, closed: 3, cancel: 1, hold: 1, open: 14, tatOffers: 4, tatDays: 130, slaDays: 120 },
+      { month: "2026-11", new: 2, offers: 5, closed: 1, cancel: 0, hold: 0, open: 9, tatOffers: 5, tatDays: 100, slaDays: 150 },
     ]);
   });
 
@@ -168,7 +168,7 @@ describe("trend", () => {
     // Only one month: nothing to compare with.
     expect(momentum(sumTrend(months, {}).slice(-1))).toMatchObject({ openDelta: null, tatDelta: null, avgTat: 20 });
     // Nothing was open last month: no baseline, so no change is shown.
-    const fresh = [{ month: "2026-10", rows: [] }, { month: "2026-11", rows: [{ region: "ภาคกลาง", bu: "Apple", am: "", rm: "", ta: "", new: 996, offers: 0, closed: 0, cancel: 0, hold: 0, open: 996, tatDays: 0, slaDays: 0 }] }];
+    const fresh = [{ month: "2026-10", rows: [] }, { month: "2026-11", rows: [{ region: "ภาคกลาง", bu: "Apple", am: "", rm: "", ta: "", new: 996, offers: 0, closed: 0, cancel: 0, hold: 0, open: 996, tatOffers: 0, tatDays: 0, slaDays: 0 }] }];
     expect(momentum(sumTrend(fresh, {})).openDelta).toBeNull();
     expect(momentum([])).toEqual({ openDelta: null, offers: 0, avgTat: null, avgSla: null, tatDelta: null });
   });

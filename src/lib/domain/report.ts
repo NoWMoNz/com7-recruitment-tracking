@@ -185,13 +185,15 @@ export interface MonthlyRow {
   remaining: number;
   tatMeet: number;
   tatTotal: number;
+  /** Of the tatTotal offers, those whose person was hired by the end of the range. Not stored in snapshots (0 there). */
+  tatHired: number;
   /** Sum of TAT days, and of the SLA days those offers were judged against: their ratio is the average speed against the limit. Not stored in snapshots (0 there). */
   tatDays: number;
   slaDays: number;
 }
 
 const zero = (ta: string, taName: string, region: string): MonthlyRow => ({
-  ta, taName, region, carriedIn: 0, new: 0, total: 0, closed: 0, cancel: 0, hold: 0, offerPending: 0, remaining: 0, tatMeet: 0, tatTotal: 0, tatDays: 0, slaDays: 0,
+  ta, taName, region, carriedIn: 0, new: 0, total: 0, closed: 0, cancel: 0, hold: 0, offerPending: 0, remaining: 0, tatMeet: 0, tatTotal: 0, tatHired: 0, tatDays: 0, slaDays: 0,
 });
 
 /**
@@ -261,6 +263,7 @@ export function monthlyRows(
     const x = row(r);
     const sla = slaFor(positions.get(r.position_code), d.settings);
     x.tatTotal++;
+    if ("hired_at" in o && o.hired_at && o.hired_at <= end) x.tatHired++;
     x.tatDays += tat;
     x.slaDays += sla;
     if (tat <= sla) x.tatMeet++;
@@ -276,7 +279,7 @@ export function monthlyRows(
 export function sumRows(rows: MonthlyRow[], ta = "", taName = "รวม", region = ""): MonthlyRow {
   const t = zero(ta, taName, region);
   for (const r of rows) {
-    for (const k of ["carriedIn", "new", "total", "closed", "cancel", "hold", "offerPending", "remaining", "tatMeet", "tatTotal", "tatDays", "slaDays"] as const) t[k] += r[k];
+    for (const k of ["carriedIn", "new", "total", "closed", "cancel", "hold", "offerPending", "remaining", "tatMeet", "tatTotal", "tatHired", "tatDays", "slaDays"] as const) t[k] += r[k];
   }
   return t;
 }
@@ -450,6 +453,7 @@ export function fromSnapshot(
       remaining: s.remaining,
       tatMeet: s.tat_meet,
       tatTotal: s.tat_total,
+      tatHired: 0,
       tatDays: 0,
       slaDays: 0,
     }))

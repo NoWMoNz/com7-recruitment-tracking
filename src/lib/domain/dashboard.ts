@@ -135,13 +135,15 @@ export interface TrendRow extends People {
   region: string;
   bu: string;
   new: number;
+  /** Offers made in the month whose person was not hired by its end (today for the current month): hires count under closed. */
   offers: number;
   closed: number;
   cancel: number;
   hold: number;
   /** Still open at month end (today for the current month). */
   open: number;
-  /** Over the offers made in the month: total TAT days and total SLA days they were judged against. */
+  /** Every offer made in the month (hired ones too), with their total TAT days and the total SLA days they were judged against. */
+  tatOffers: number;
   tatDays: number;
   slaDays: number;
 }
@@ -177,9 +179,10 @@ export function buildTrend(
       const { bu, am, rm } = groups.get(m.group ?? "")!;
       const ta = normalizeEmail(m.ta);
       const key = `${m.region}\u0000${m.group}\u0000${ta}`;
-      const t = rows.get(key) ?? { region: m.region, bu, am, rm, ta, new: 0, offers: 0, closed: 0, cancel: 0, hold: 0, open: 0, tatDays: 0, slaDays: 0 };
+      const t = rows.get(key) ?? { region: m.region, bu, am, rm, ta, new: 0, offers: 0, closed: 0, cancel: 0, hold: 0, open: 0, tatOffers: 0, tatDays: 0, slaDays: 0 };
       t.new += m.new;
-      t.offers += m.tatTotal;
+      t.offers += m.tatTotal - m.tatHired;
+      t.tatOffers += m.tatTotal;
       t.closed += m.closed;
       t.cancel += m.cancel;
       t.hold += m.hold;
@@ -195,7 +198,7 @@ export function buildTrend(
 /** One point per month, summed over the rows that pass the filter (an empty value = any). */
 export function sumTrend(months: TrendMonth[], f: { region?: string; bu?: string } & PeopleFilter): TrendPoint[] {
   return months.map(({ month, rows }) => {
-    const p: TrendPoint = { month, new: 0, offers: 0, closed: 0, cancel: 0, hold: 0, open: 0, tatDays: 0, slaDays: 0 };
+    const p: TrendPoint = { month, new: 0, offers: 0, closed: 0, cancel: 0, hold: 0, open: 0, tatOffers: 0, tatDays: 0, slaDays: 0 };
     for (const r of rows) {
       if ((f.region && r.region !== f.region) || (f.bu && r.bu !== f.bu) || !matchesPeople(r, f)) continue;
       p.new += r.new;
@@ -204,6 +207,7 @@ export function sumTrend(months: TrendMonth[], f: { region?: string; bu?: string
       p.cancel += r.cancel;
       p.hold += r.hold;
       p.open += r.open;
+      p.tatOffers += r.tatOffers;
       p.tatDays += r.tatDays;
       p.slaDays += r.slaDays;
     }
@@ -228,14 +232,14 @@ const avgDays = (days: number, n: number) => (n > 0 ? Math.round(days / n) : nul
 export function momentum(points: TrendPoint[]): Momentum {
   const cur = points.at(-1);
   const prev = points.at(-2);
-  const avgTat = cur ? avgDays(cur.tatDays, cur.offers) : null;
-  const prevTat = prev ? avgDays(prev.tatDays, prev.offers) : null;
+  const avgTat = cur ? avgDays(cur.tatDays, cur.tatOffers) : null;
+  const prevTat = prev ? avgDays(prev.tatDays, prev.tatOffers) : null;
   return {
     // Nothing open at last month's end means no baseline yet (the data starts this month), so a change would only restate the total.
     openDelta: cur && prev && prev.open > 0 ? cur.open - prev.open : null,
-    offers: cur?.offers ?? 0,
+    offers: cur?.tatOffers ?? 0,
     avgTat,
-    avgSla: cur ? avgDays(cur.slaDays, cur.offers) : null,
+    avgSla: cur ? avgDays(cur.slaDays, cur.tatOffers) : null,
     tatDelta: avgTat !== null && prevTat !== null ? avgTat - prevTat : null,
   };
 }

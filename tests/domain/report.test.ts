@@ -184,6 +184,16 @@ describe("monthlyRows", () => {
     const [row] = monthlyRows({ ...data([]), offers }, reqs, "2026-11", "2026-11-18");
     expect(row).toMatchObject({ tatTotal: 2, tatMeet: 1 }); // A: 40 days > 30; B: 9 days
   });
+
+  test("tatHired counts the month's offers whose person was hired by its end", () => {
+    const reqs = [req({ id: "A", request_date: "2026-11-01" }), req({ id: "B", request_date: "2026-11-01" }), req({ id: "C", request_date: "2026-11-01" })];
+    const hired = (id: string, req_id: string, hired_at: string): NewHire => ({
+      ...offer({ id, req_id, offer_date: "2026-11-10" }), employee_id: "E", start_date: null, hired_at, tat: 9, tat_result: "Meet",
+    });
+    const offers = [hired("O1", "A", "2026-11-15"), hired("O2", "B", "2026-12-02"), offer({ id: "O3", req_id: "C", offer_date: "2026-11-10" })];
+    const [row] = monthlyRows({ ...data([]), offers }, reqs, "2026-11", "2026-12-14");
+    expect(row).toMatchObject({ tatTotal: 3, tatHired: 1 }); // O2 was hired after November ended
+  });
 });
 
 describe("weekly hires and turndowns", () => {

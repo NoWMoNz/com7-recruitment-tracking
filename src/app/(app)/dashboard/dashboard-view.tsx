@@ -235,6 +235,9 @@ function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, ap
   const mo = useMemo(() => momentum(sumTrend(trend, { region, bu, ...people })), [trend, region, bu, people]);
   const thisMonth = (x: { region: string; bu: string } & People) => (!region || x.region === region) && (!bu || x.bu === bu) && matchesPeople(x, people);
   const hired = province ? 0 : hiredRegions.filter(thisMonth).length;
+  /** Hires this month per TA key, under the same filters as `hired`. */
+  const hiredByTa = new Map<string, number>();
+  if (!province) for (const h of hiredRegions.filter(thisMonth)) hiredByTa.set(h.ta, (hiredByTa.get(h.ta) ?? 0) + 1);
   const [attention, setAttention] = useState<AttentionTab>("longest");
   // Provinces another card is pointing at; the map lights them and dims the rest.
   const [spot, setSpot] = useState<ReadonlySet<string> | null>(null);
@@ -643,7 +646,7 @@ function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, ap
                         <li
                           key={t.key || "none"}
                           className={cn(SPOT, ROW, "flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3")}
-                          {...bind(<StatsTip title={t.name || "ยังไม่มีเจ้าของ"} sub={t.key.includes("@") ? t.key : undefined} s={t} hint={t.name ? "คลิกชื่อเพื่อดูในหน้าติดตาม" : undefined} />, {
+                          {...bind(<StatsTip title={t.name || "ยังไม่มีเจ้าของ"} sub={t.key.includes("@") ? t.key : undefined} s={t} hired={province ? undefined : (hiredByTa.get(t.key) ?? 0)} hint={t.name ? "คลิกชื่อเพื่อดูในหน้าติดตาม" : undefined} />, {
                             onSpot: (on) => spotRows(on ? (r) => r.ta === t.key : null, on ? `TA ${t.name || "ยังไม่มีเจ้าของ"}` : undefined),
                           })}
                         >

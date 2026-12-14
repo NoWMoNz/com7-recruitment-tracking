@@ -38,13 +38,14 @@ export function trackingHref(p: { q?: string; band?: AgingBand; status?: string;
 const place = (r: TrackingRow) => `${r.positionName} · ${r.branchName}`;
 
 /** Counts, aging split and the longest-waiting vacancy for any slice of rows. */
-export function StatsTip({ title, sub, s, hint }: { title: ReactNode; sub?: ReactNode; s: RowStats; hint?: ReactNode }) {
+export function StatsTip({ title, sub, s, hint, hired }: { title: ReactNode; sub?: ReactNode; s: RowStats; hint?: ReactNode; /** Hires this month, when the slice has a count of its own. */ hired?: number }) {
   const vacant = BANDS.reduce((n, b) => n + s.bands[b], 0);
   return (
     <>
       <TipTitle sub={sub}>{title}</TipTitle>
       <TipRow label="เปิดสรรหา" value={s.open} />
       <TipRow label="Offer แล้ว" value={s.offers} />
+      {hired !== undefined && <TipRow label="เริ่มงานแล้ว (เดือนนี้)" value={hired} />}
       <TipRow label="เกินเกณฑ์ TAT" value={s.notMeet} tone={s.notMeet > 0 ? "bad" : undefined} />
       <TipRow label="ว่างค้างเฉลี่ย" value={s.avgAging === null ? "-" : `${s.avgAging} วัน`} />
       {vacant > 0 && (

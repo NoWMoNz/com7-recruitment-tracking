@@ -29,7 +29,11 @@ function parseCell(type: ColType, v: unknown): Parsed {
     }
     case "date": {
       if (isBlank(v)) return { ok: true, value: null };
-      if (typeof v === "number") return { ok: true, value: serialToLocalDate(v) };
+      if (typeof v === "number") {
+        // A date cell typed with a Buddhist-era year (12/12/2569) is a real date 543 years ahead: bring it back.
+        const d = serialToLocalDate(v);
+        return { ok: true, value: parseUserDate(d) ?? d };
+      }
       const d = parseUserDate(String(v));
       return d ? { ok: true, value: d } : { ok: false, message: "วันที่ไม่ถูกต้อง" };
     }

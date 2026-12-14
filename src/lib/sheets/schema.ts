@@ -82,8 +82,8 @@ const defs: [TabName, boolean, ColSpec[]][] = [
     "branch_code", "position_code", "headcount:n", "request_date:d", "source", "note", "processed_at",
   )],
   ["Quota", false, cols("branch_code", "position_code", "quota:n", "actual:n", "report_date:d")],
-  // Everyone HR lists as holding an employee ID ("รายชื่อออกไอดี"), replaced whole by each report. Reference only:
-  // status ("ลาออก" / "เริ่มงาน", empty = working) with status_date feeds Import_Resign / Import_NewEmployee, not this tab.
+  // Everyone HR lists as holding an employee ID ("รายชื่อออกไอดี"), replaced whole by each report. It opens no
+  // vacancy, but the processor hires an open Offer whose person is on it (same name and branch, not resigned).
   ["Employees", false, cols(
     "employee_id", "title", "first_name", "last_name", "branch_code", "position_name", "c_level", "status", "status_date:d", "report_date:d",
   )],

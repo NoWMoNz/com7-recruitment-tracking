@@ -6,6 +6,7 @@ import { holdDays, computeTat } from "./tat";
 import type {
   Approval,
   Branch,
+  Employee,
   ImportInitial,
   ImportNewEmployee,
   ImportRequisition,
@@ -55,6 +56,8 @@ export interface ProcessorInput {
   assignments: Assignment[];
   channels: string[];
   newHires: NewHire[];
+  /** HR's employee list (Employees tab): an open Offer whose person is on it is hired with that ID. */
+  employees: Employee[];
   reviewQueue: ReviewItem[];
   imports: {
     initial: Numbered<ImportInitial>[];
@@ -356,6 +359,26 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
       const why = candidates.length === 0 ? "ไม่พบคน Offer ที่ชื่อ สาขา และตำแหน่งตรงกัน" : `พบคน Offer ที่ตรงกัน ${candidates.length} รายการ`;
       review("UnmatchedHire", newEmployeeRef(rowNumber, row.employee_id), `${row.title}${row.first_name} ${row.last_name} (${row.employee_id}) ${where(row.branch_code, row.position_code)}: ${why}`);
     }
+  }
+
+  // 7. HR's employee list: an open Offer whose person HR has already given an ID (same name, same branch, not
+  //    resigned, not hired before) is hired with that ID, without waiting for a row in Import_NewEmployee.
+  //    Name + branch must point to one person; the position name only breaks a tie. No match: the Offer waits.
+  const staff = new Map<string, Employee[]>();
+  for (const e of input.employees) {
+    if (!e.employee_id.trim() || e.status.trim() === "ลาออก") continue;
+    const k = `${e.branch_code.trim()}|${personKey(e.first_name, e.last_name)}`;
+    staff.set(k, [...(staff.get(k) ?? []), e]);
+  }
+  for (const o of [...offers.values()]) {
+    const r = reqs.get(o.req_id);
+    if (r?.status !== "Offer" || r.offer_id !== o.id) continue;
+    let found = (staff.get(`${r.branch_code}|${personKey(o.first_name, o.last_name)}`) ?? []).filter((e) => !hiredEmployees.has(e.employee_id.trim()));
+    if (found.length > 1) found = found.filter((e) => e.position_name.trim() === positions.get(r.position_code)?.position_name);
+    if (found.length !== 1) continue;
+    const e = found[0];
+    const startDate = e.status.trim() === "เริ่มงาน" ? e.status_date : null;
+    applyHire(hireFromOffer({ offer: o, req: r, employee: { employee_id: e.employee_id, start_date: startDate }, today, settings, log: input.log, positions }));
   }
 
   function applyHire(hire: HirePlan) {

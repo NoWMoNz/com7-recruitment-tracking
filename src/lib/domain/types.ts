@@ -154,7 +154,7 @@ export interface QuotaLine {
   report_date: LocalDate;
 }
 
-/** One person on HR's "รายชื่อออกไอดี" list (the Employees tab): who holds a position now. Reference only, not a vacancy. */
+/** One person on HR's "รายชื่อออกไอดี" list (the Employees tab): who holds a position now. Not a vacancy; it closes an open Offer whose person is on it. */
 export interface Employee {
   employee_id: string;
   title: string;

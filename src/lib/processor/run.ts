@@ -20,10 +20,10 @@ const newId = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8).toUpperC
 export type RunSummary = ProcessorSummary & { /** Month closed into MonthlySnapshots by this run, if any. */ closedMonth: string | null };
 
 export async function runProcessor(actor: string, repo: Repo = getRepo()): Promise<RunSummary> {
-  for (const tab of ["Requisitions", "Offers", "StatusLog", "Approvals", "NewHires", "ReviewQueue", "Branches"] as const) {
+  for (const tab of ["Requisitions", "Offers", "StatusLog", "Approvals", "NewHires", "ReviewQueue", "Branches", "Employees"] as const) {
     await repo.invalidate(tab);
   }
-  const [requisitions, offers, log, approvals, branches, positions, assignments, channels, newHires, reviewQueue, settingRows, initial, requisition, resign, transfer, newEmployee] =
+  const [requisitions, offers, log, approvals, branches, positions, assignments, channels, newHires, employees, reviewQueue, settingRows, initial, requisition, resign, transfer, newEmployee] =
     await Promise.all([
       repo.list("Requisitions"),
       repo.list("Offers"),
@@ -34,6 +34,7 @@ export async function runProcessor(actor: string, repo: Repo = getRepo()): Promi
       repo.list("RecruiterAssignments"),
       repo.list("SourcingChannels"),
       repo.list("NewHires"),
+      repo.list("Employees"),
       repo.list("ReviewQueue"),
       repo.list("Settings"),
       repo.listNumbered("Import_Initial"),
@@ -59,6 +60,7 @@ export async function runProcessor(actor: string, repo: Repo = getRepo()): Promi
     assignments,
     channels: channels.filter((c) => c.active).map((c) => c.channel),
     newHires,
+    employees,
     reviewQueue,
     imports: { initial, requisition, resign, transfer, newEmployee },
     newId,

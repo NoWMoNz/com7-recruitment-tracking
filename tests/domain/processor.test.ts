@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { assignTa, personKey, planProcessing, type ProcessorInput, type ProcessorPlan } from "@/lib/domain/processor";
 import { parseSettings } from "@/lib/domain/settings";
-import type { Approval, ImportNewEmployee, ImportResign, ImportTransfer } from "@/lib/domain/types";
+import type { Approval, Employee, ImportNewEmployee, ImportResign, ImportTransfer } from "@/lib/domain/types";
 import { branch, offer, positions, req } from "./helpers";
 
 const today = "2026-11-17";
@@ -25,6 +25,7 @@ function input(over: Partial<ProcessorInput> = {}, imports: Partial<ProcessorInp
     ],
     channels: ["JobThai"],
     newHires: [],
+    employees: [],
     reviewQueue: [],
     newId: (p) => `${p}-${++n}`,
     ...over,
@@ -224,6 +225,41 @@ describe("new employees", () => {
     ]);
     expect(plan.reviewAppend[0].detail).toMatch(/2 รายการ/);
     expect(plan.importMarks.Import_NewEmployee).toEqual([]);
+  });
+});
+
+describe("HR's employee list", () => {
+  const offered = [req({ id: "O1", status: "Offer", offer_id: "OF1", request_date: "2026-10-02" })];
+  const theOffer = [offer({ id: "OF1", req_id: "O1", title: "นาย", first_name: "สมชาย", last_name: "ใจดี", offer_date: "2026-10-20", planned_start_date: "2026-11-10" })];
+  const emp = (p: Partial<Employee> = {}): Employee => ({
+    employee_id: "37147", title: "นาย", first_name: "สมชาย", last_name: "ใจดี", branch_code: "BKK-012", position_name: "Sales", c_level: "C9",
+    status: "เริ่มงาน", status_date: "2026-11-12", report_date: "2026-11-16", ...p,
+  });
+
+  test("an Offer whose person has an employee ID at that branch is Hired with it, once", () => {
+    const i = input({ requisitions: offered, offers: theOffer, employees: [emp()] });
+    const plan = planProcessing(i);
+    expect(plan.reqUpdate).toEqual([{ id: "O1", patch: { status: "Hired", status_date: today, closed_at: today }, expectedVersion: 1 }]);
+    expect(plan.newHireAppend[0]).toMatchObject({ id: "OF1", employee_id: "37147", start_date: "2026-11-12" });
+    expect(plan.offerRemove).toEqual(["OF1"]);
+    expect(plan.summary.hired).toBe(1);
+    expect(nothingToDo(planProcessing(applied(i, plan)))).toBe(0);
+  });
+
+  test("without HR's start mark the hire keeps the planned start date", () => {
+    const plan = planProcessing(input({ requisitions: offered, offers: theOffer, employees: [emp({ status: "", status_date: null })] }));
+    expect(plan.newHireAppend[0]).toMatchObject({ employee_id: "37147", start_date: "2026-11-10" });
+  });
+
+  test("another branch, a resigned person, an ID already hired or two same-name people leave the Offer alone", () => {
+    const run = (employees: Employee[], newHires: ProcessorInput["newHires"] = []) =>
+      planProcessing(input({ requisitions: offered, offers: theOffer, employees, newHires })).newHireAppend;
+    expect(run([emp({ branch_code: "CNX-001" })])).toHaveLength(0);
+    expect(run([emp({ status: "ลาออก" })])).toHaveLength(0);
+    expect(run([emp()], [{ ...theOffer[0], id: "X", employee_id: "37147", start_date: null, hired_at: "2026-11-01", tat: 1, tat_result: "Meet" }])).toHaveLength(0);
+    expect(run([emp(), emp({ employee_id: "2" })])).toHaveLength(0);
+    // The position name breaks a tie between two people of the same name.
+    expect(run([emp(), emp({ employee_id: "2", position_name: "Store Manager" })])).toMatchObject([{ employee_id: "37147" }]);
   });
 });
 

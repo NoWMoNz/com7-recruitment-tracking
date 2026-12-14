@@ -22,11 +22,13 @@ describe("rowsToObjects", () => {
     ["", "", "", ""],
     ["REQ-2", "CNX-001", "17/11/2569", "1"],
     ["REQ-3", "CNX-001", "ไม่ทราบ", 1],
+    // A date cell typed as 17/11/2569 is stored as a serial 543 years ahead.
+    ["REQ-4", "CNX-001", 46343 + 198327, 1],
   ];
 
-  test("skips blank rows, parses serial and BE text dates, trims strings", () => {
+  test("skips blank rows, parses serial and BE dates, trims strings", () => {
     const { rows } = rowsToObjects<Row>(spec, values);
-    expect(rows.map((r) => r.request_date)).toEqual(["2026-10-02", "2026-11-17", null]);
+    expect(rows.map((r) => r.request_date)).toEqual(["2026-10-02", "2026-11-17", null, "2026-11-17"]);
     expect(rows[0].branch_code).toBe("BKK-012");
     expect(rows[1].version).toBe(1);
   });

@@ -8,6 +8,8 @@
  *   Positions       ทุกตำแหน่ง พร้อมรหัสจากชีต Quota01_Summary
  *   Quota           โควต้าและคนปัจจุบันของทุกสาขา × ตำแหน่ง (วางทับแท็บ Quota ทั้งแท็บทุกครั้งที่ import)
  *   Import_Initial  1 แถวต่อ 1 อัตราที่ขาด (สถานะ Vacancy, วันที่แจ้งสรรหา = วันที่ของรายงาน) ไม่รวมร้านที่ปิดแล้ว
+ *                   บรรทัดที่คอลัมน์ Hold = "hold" ใช้จำนวนจากคอลัมน์ Hold_ หรือ Hold_2 (ชีต Data All (Revise)):
+ *                   อัตราจำนวนนั้นเป็นสถานะ Hold พร้อมวันที่เริ่มพัก = วันที่ของรายงาน ส่วนที่เหลือเป็น Vacancy
  * กติกาเพิ่ม:
  *   - ร้านใน EXCLUDED_SHOPS (src/lib/import/excluded-shops.ts เช่น 641) ไม่ถูกนำเข้าเลย
  *   - ร้านที่แท็บ Branches ใน Sheet เป็น Closed อยู่แล้ว ยังเป็น Closed (วันปิดเดิม) แม้ไฟล์ HR ไม่ได้เขียนว่าปิด
@@ -18,7 +20,7 @@ import { basename, dirname, extname, join } from "node:path";
 import ExcelJS from "exceljs";
 import { UNCOUNTED_POSITIONS } from "../src/lib/domain/counted-positions";
 import type { Branch, LocalDate } from "../src/lib/domain/types";
-import { allColumns, codesFromSummary, convertQuota, peopleFromZone, reportDateFromName, type QuotaRow, type ZoneRow } from "../src/lib/import/quota";
+import { allColumns, codesFromSummary, convertQuota, holdCount, peopleFromZone, reportDateFromName, type QuotaRow, type ZoneRow } from "../src/lib/import/quota";
 import { createSheetsClient } from "../src/lib/sheets/google-auth";
 import { rowsToObjects } from "../src/lib/sheets/rows";
 import { TABS, type TabName } from "../src/lib/sheets/schema";
@@ -48,6 +50,13 @@ function sheet(book: ExcelJS.Workbook, name: string): ExcelJS.Worksheet {
   return ws;
 }
 
+/** HR's quota sheet: the revised one when the report has it, else "Data All" (Dec 2026 reports) or "All" (older ones). */
+function quotaSheet(book: ExcelJS.Workbook): ExcelJS.Worksheet {
+  const ws = ["Data All (Revise)", "Data All", "All"].map((n) => book.getWorksheet(n)).find(Boolean);
+  if (!ws) throw new Error(`ไม่พบชีตโควต้า "Data All (Revise)" / "Data All" / "All" ในไฟล์ (มี: ${book.worksheets.map((w) => w.name).join(", ")})`);
+  return ws;
+}
+
 /** Rows of the "All" sheet, columns found by their header text. */
 function readAll(ws: ExcelJS.Worksheet): QuotaRow[] {
   const headers: string[] = [];
@@ -69,6 +78,7 @@ function readAll(ws: ExcelJS.Worksheet): QuotaRow[] {
       quota: num(row.getCell(C.quota).value),
       actual: num(row.getCell(C.actual).value),
       vacant: num(row.getCell(C.vacant).value),
+      hold: C.holdFlag ? holdCount(str(row.getCell(C.holdFlag).value), C.holdCounts.map((c) => num(row.getCell(c).value))) : 0,
     });
   }
   return rows;
@@ -160,8 +170,9 @@ async function main() {
   await book.xlsx.readFile(input);
   log(`อ่านไฟล์แล้ว: ชีต ${book.worksheets.map((w) => `${w.name} (${w.rowCount} แถว)`).join(", ")}`);
   const summary = readSummary(sheet(book, "Quota01_Summary"));
-  const rows = readAll(sheet(book, "All"));
-  log(`อ่านโควต้าได้ ${rows.length} บรรทัด, รหัสตำแหน่ง ${summary.codes.size} ตำแหน่ง`);
+  const quota = quotaSheet(book);
+  const rows = readAll(quota);
+  log(`อ่านชีต "${quota.name}" ได้ ${rows.length} บรรทัด (Hold ${rows.reduce((n, r) => n + (r.hold ?? 0), 0)} อัตรา), รหัสตำแหน่ง ${summary.codes.size} ตำแหน่ง`);
   const zoneSheet = book.getWorksheet("Zone");
   if (!zoneSheet) console.warn("! ไม่พบชีต Zone — AM/RM จะว่าง");
   const zone = peopleFromZone(zoneSheet ? readZone(zoneSheet) : []);
@@ -193,7 +204,7 @@ async function main() {
   console.log(`AM/RM           ${named} สาขามีชื่อ จาก ${s.branches}`);
   console.log(`Positions       ${s.positions} ตำแหน่ง`);
   console.log(`Quota           ${result.quota.length} บรรทัด (สาขา × ตำแหน่ง)
-Import_Initial  ${s.openings} อัตราที่ขาด (จาก ${s.shortRows} คู่สาขา-ตำแหน่ง) · ตำแหน่งที่เกินโควต้า ${s.over} อัตรา ไม่ถูกนำเข้า · ร้านที่ปิดแล้ว ${s.closedOpenings} อัตรา ไม่ถูกนำเข้า
+Import_Initial  ${s.openings} อัตราที่ขาด (จาก ${s.shortRows} คู่สาขา-ตำแหน่ง) · ตำแหน่งที่เกินโควต้า ${s.over} อัตรา ไม่ถูกนำเข้า · เป็น Hold ${s.holdOpenings} อัตรา · ร้านที่ปิดแล้ว ${s.closedOpenings} อัตรา ไม่ถูกนำเข้า
                 ตำแหน่งที่ไม่นับรวม (${UNCOUNTED_POSITIONS.join(", ")}) ขาด ${s.uncountedOpenings} อัตรา ไม่ถูกนำเข้า`);
   for (const w of [...summary.warnings, ...zone.warnings, ...result.warnings]) console.warn(`! ${w}`);
   console.log(`บันทึกแล้ว: ${target}`);

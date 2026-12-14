@@ -17,6 +17,8 @@ export interface QuotaRow {
   actual: number;
   /** quota − actual: above zero = short, below zero = over. */
   vacant: number;
+  /** How many of the missing people HR has put on Hold (0 or absent = none): see holdCount. */
+  hold?: number;
 }
 
 export interface QuotaImport {
@@ -33,6 +35,8 @@ export interface QuotaImport {
     openings: number;
     shortRows: number;
     over: number;
+    /** Of the openings, how many were imported as Hold (HR marked the line "hold"). */
+    holdOpenings: number;
     closedBranches: number;
     /** Missing people of closed shops, left out. */
     closedOpenings: number;
@@ -115,6 +119,19 @@ export interface AllColumns {
   quota: number;
   actual: number;
   vacant: number;
+  /** Optional: the "Hold" flag column, and the columns that can carry its head count ("Hold_", "Hold_2"). */
+  holdFlag?: number;
+  holdCounts: number[];
+}
+
+/**
+ * HR flags a line "hold" in the Hold column and writes how many are on hold in the next column ("Hold_") or,
+ * in the revised sheet, in "Hold_2". Either one carries the number; the first non-zero wins. No flag = 0.
+ */
+export function holdCount(flag: string, counts: number[]): number {
+  if (flag.trim().toLowerCase() !== "hold") return 0;
+  const n = counts.find((c) => c > 0);
+  return n ? Math.round(n) : 0;
 }
 
 /**
@@ -141,10 +158,13 @@ export function allColumns(headers: string[]): AllColumns {
     bu: one("Group ใหญ่"),
     region: one("ภาค"),
     province: one("จังหวัด"),
-    position: need("Position", at.get("Position")?.[0] ?? pair?.[1]),
+    // The 10.12.2026 report keeps "Shop" and names only the position column "ชื่อตำแหน่งงาน".
+    position: need("Position", at.get("Position")?.[0] ?? pair?.[1] ?? (at.has("Shop") ? twice?.[0] : undefined)),
     quota: one("Quota"),
     actual: one("Actual"),
     vacant: one("Vacant"),
+    holdFlag: at.get("Hold")?.[0],
+    holdCounts: ["Hold_", "Hold_2"].flatMap((h) => at.get(h)?.[0] ?? []),
   };
 }
 
@@ -173,6 +193,7 @@ export function convertQuota(
   const missing = new Set<string>();
   let shortRows = 0;
   let over = 0;
+  let holdOpenings = 0;
   let closedOpenings = 0;
   let uncountedOpenings = 0;
   const closedIds = new Set<string>();
@@ -236,19 +257,25 @@ export function convertQuota(
       continue;
     }
     shortRows++;
+    const wanted = Math.round(r.hold ?? 0);
+    if (wanted > short) warnings.push(`สาขา ${id} ตำแหน่ง "${name}" ขาด ${short} แต่ HR ระบุ Hold ${wanted} ใช้ ${short}`);
+    const onHold = Math.min(Math.max(wanted, 0), short);
+    holdOpenings += onHold;
     for (let i = 0; i < short; i++) {
+      // The last `onHold` openings start as Hold (since the report date), the rest as Vacancy.
+      const isHold = i >= short - onHold;
       initial.push({
         branch_code: id,
         position_code: code,
         request_date: requestDate,
         ta_email: "",
-        status: "Vacancy",
+        status: isHold ? "Hold" : "Vacancy",
         title: "",
         first_name: "",
         last_name: "",
         offer_date: null,
         sourcing_channel: "",
-        hold_since: null,
+        hold_since: isHold ? requestDate : null,
         processed_at: "",
       });
     }
@@ -261,7 +288,7 @@ export function convertQuota(
     initial,
     quota: quotaLines,
     warnings,
-    summary: { branches: branches.size, positions: positions.size, openings: initial.length, shortRows, over, closedBranches: closedIds.size, closedOpenings, uncountedOpenings, keptClosed, excluded: [...excluded] },
+    summary: { branches: branches.size, positions: positions.size, openings: initial.length, shortRows, over, holdOpenings, closedBranches: closedIds.size, closedOpenings, uncountedOpenings, keptClosed, excluded: [...excluded] },
   };
 }
 

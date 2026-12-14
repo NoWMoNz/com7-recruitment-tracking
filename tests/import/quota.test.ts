@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allColumns, branchName, closedDate, codesFromSummary, convertQuota, peopleFromZone, reportDateFromName, type QuotaRow } from "@/lib/import/quota";
+import { allColumns, branchName, closedDate, codesFromSummary, convertQuota, holdCount, peopleFromZone, reportDateFromName, type QuotaRow } from "@/lib/import/quota";
 
 const row = (p: Partial<QuotaRow>): QuotaRow => ({
   id: "103",
@@ -48,7 +48,7 @@ describe("helpers", () => {
 
   it("finds the All sheet's columns under both header layouts", () => {
     const old = ["ID", "Shop", "Group เล็ก", "Group ใหญ่", "ภาค", "จังหวัด", "Position", "Quota", "Actual", "Vacant"];
-    expect(allColumns(old)).toEqual({ id: 1, shop: 2, brand: 3, bu: 4, region: 5, province: 6, position: 7, quota: 8, actual: 9, vacant: 10 });
+    expect(allColumns(old)).toEqual({ id: 1, shop: 2, brand: 3, bu: 4, region: 5, province: 6, position: 7, quota: 8, actual: 9, vacant: 10, holdFlag: undefined, holdCounts: [] });
     // Since the 27.11.2026 report, shop and position are both headed "ชื่อตำแหน่งงาน" (the second with trailing spaces).
     const now = ["ID", "ชื่อตำแหน่งงาน", "Group เล็ก", "Group ใหญ่", "ภาค", "จังหวัด", "ชื่อตำแหน่งงาน   ", "Quota", "Actual", "Vacant"];
     expect(allColumns(now)).toMatchObject({ shop: 2, position: 7 });
@@ -198,7 +198,7 @@ describe("convertQuota", () => {
       "103:PIA:2026-11-11:Vacancy",
       "105:PIA:2026-11-11:Vacancy",
     ]);
-    expect(out.summary).toEqual({ branches: 2, positions: 3, openings: 3, shortRows: 2, over: 2, closedBranches: 0, closedOpenings: 0, uncountedOpenings: 0, keptClosed: [], excluded: [] });
+    expect(out.summary).toEqual({ branches: 2, positions: 3, openings: 3, shortRows: 2, over: 2, holdOpenings: 0, closedBranches: 0, closedOpenings: 0, uncountedOpenings: 0, keptClosed: [], excluded: [] });
     expect(out.warnings).toEqual([]);
   });
 
@@ -267,5 +267,54 @@ describe("AM / RM from the Zone sheet", () => {
     const people = new Map([["103", { am: "ก", rm: "R" }]]);
     expect(convertQuota([row({})], new Map(), "2026-11-11", people).branches[0]).toMatchObject({ am: "ก", rm: "R" });
     expect(convertQuota([row({})], new Map(), "2026-11-11").branches[0]).toMatchObject({ am: "", rm: "" });
+  });
+});
+
+describe("Hold from HR's quota sheet", () => {
+  const codes = new Map([["PIA", "PIA"]]);
+
+  it("reads the count from Hold_ or Hold_2, only when the Hold column says hold", () => {
+    expect(holdCount("hold", [2, 0])).toBe(2);
+    expect(holdCount(" Hold ", [0, 3])).toBe(3);
+    expect(holdCount("hold", [0, 0])).toBe(0);
+    expect(holdCount("", [2, 0])).toBe(0);
+  });
+
+  it("finds the hold columns by header, and none in an older report", () => {
+    const h = ["ID", "Shop", "Group เล็ก", "Group ใหญ่", "ภาค", "จังหวัด", "ชื่อตำแหน่งงาน", "Quota", "Actual", "Vacant", "ร้านปิด", "Hold", "Hold_", "TA", "Hold_2"];
+    expect(allColumns(["ID", "Shop", "Group เล็ก", "Group ใหญ่", "ภาค", "จังหวัด", "Position", "Quota", "Actual", "Vacant"])).toMatchObject({ holdFlag: undefined, holdCounts: [] });
+    // header is "ชื่อตำแหน่งงาน" twice in newer reports; here once, so give the old names for shop/position
+    const c = allColumns(["ID", "Shop", "Group เล็ก", "Group ใหญ่", "ภาค", "จังหวัด", "Position", "Quota", "Actual", "Vacant", "ร้านปิด", "Hold", "Hold_", "TA", "Hold_2"]);
+    expect(c).toMatchObject({ holdFlag: 12, holdCounts: [13, 15] });
+    expect(h.length).toBe(15);
+  });
+
+  it("imports the held openings as Hold since the report date and the rest as Vacancy", () => {
+    const r = convertQuota([row({ position: "PIA", quota: 4, actual: 1, vacant: 3, hold: 2 })], codes, "2026-12-10");
+    expect(r.initial.map((i) => [i.status, i.hold_since])).toEqual([
+      ["Vacancy", null],
+      ["Hold", "2026-12-10"],
+      ["Hold", "2026-12-10"],
+    ]);
+    expect(r.summary).toMatchObject({ openings: 3, holdOpenings: 2 });
+  });
+
+  it("caps Hold at the missing people and warns", () => {
+    const r = convertQuota([row({ position: "PIA", quota: 2, actual: 1, vacant: 1, hold: 3 })], codes, "2026-12-10");
+    expect(r.initial.map((i) => i.status)).toEqual(["Hold"]);
+    expect(r.warnings).toHaveLength(1);
+  });
+
+  it("opens no Hold for a closed shop", () => {
+    const r = convertQuota([row({ shop: "ID 103_X(ปิด1/12/69)", position: "PIA", quota: 2, actual: 1, vacant: 1, hold: 1 })], codes, "2026-12-10");
+    expect(r.initial).toEqual([]);
+    expect(r.summary.holdOpenings).toBe(0);
+  });
+});
+
+describe("10.12.2026 header layout", () => {
+  it("takes the single ชื่อตำแหน่งงาน column as the position when the shop column is headed Shop", () => {
+    const h = ["ID", "Shop", "Group เล็ก", "Group ใหญ่", "ภาค", "จังหวัด", "ชื่อตำแหน่งงาน", "Quota", "Actual", "Vacant", "ร้านปิด", "Hold", "Hold_", "TA", "Hold_2"];
+    expect(allColumns(h)).toEqual({ id: 1, shop: 2, brand: 3, bu: 4, region: 5, province: 6, position: 7, quota: 8, actual: 9, vacant: 10, holdFlag: 12, holdCounts: [13, 15] });
   });
 });

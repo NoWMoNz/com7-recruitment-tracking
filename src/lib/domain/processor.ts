@@ -2,6 +2,7 @@ import { formatThaiDate } from "./dates";
 import { branchLabel } from "./people";
 import { TITLES } from "./offer";
 import { slaFor, type AppSettings } from "./settings";
+import { quotaGaps } from "./quota-gaps";
 import { holdDays, computeTat } from "./tat";
 import type {
   Approval,
@@ -16,6 +17,7 @@ import type {
   NewHire,
   Offer,
   Position,
+  QuotaLine,
   Requisition,
   ReviewItem,
   ReviewType,
@@ -24,7 +26,7 @@ import type {
 } from "./types";
 
 /**
- * The Processor: turns what super_admin pasted into the Import_* tabs, plus store closures, into
+ * The Processor: turns what super_admin pasted into the Import_* tabs, HR's employee list and Quota, plus store closures, into
  * requisition changes. Pure and idempotent: running it again on its own output changes nothing, because
  * every created row carries a stable `source_ref` / log `ref_id` / review `ref` that is checked first.
  */
@@ -58,6 +60,8 @@ export interface ProcessorInput {
   newHires: NewHire[];
   /** HR's employee list (Employees tab): an open Offer whose person is on it is hired with that ID. */
   employees: Employee[];
+  /** HR's Quota report: a seat short and not covered in the system becomes a Vacancy. */
+  quota: QuotaLine[];
   reviewQueue: ReviewItem[];
   imports: {
     initial: Numbered<ImportInitial>[];
@@ -83,6 +87,8 @@ export interface ProcessorSummary {
   review: number;
   /** Transfers whose effective date hasn't come yet (checked again on later runs). */
   waiting: number;
+  /** Of `created`, the Vacancies opened because HR's Quota showed a seat short. */
+  fromQuota: number;
   skipped: Skipped[];
 }
 
@@ -142,7 +148,7 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
     logAppend: [],
     reviewAppend: [],
     importMarks: { Import_Initial: [], Import_Requisition: [], Import_Resign: [], Import_Transfer: [], Import_NewEmployee: [] },
-    summary: { created: 0, transferred: 0, cancelled: 0, hired: 0, review: 0, waiting: 0, skipped: [] },
+    summary: { created: 0, transferred: 0, cancelled: 0, hired: 0, review: 0, waiting: 0, fromQuota: 0, skipped: [] },
   };
   const s = plan.summary;
 
@@ -379,6 +385,19 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
     const e = found[0];
     const startDate = e.status.trim() === "เริ่มงาน" ? e.status_date : null;
     applyHire(hireFromOffer({ offer: o, req: r, employee: { employee_id: e.employee_id, start_date: startDate }, today, settings, log: input.log, positions }));
+  }
+
+  // 8. HR's Quota: open a Vacancy for every seat HR reports short that the system does not cover yet. Last, so it
+  //    sees this run's hires, transfers and closures. Never cancels anything: a surplus is for a person to decide.
+  for (const g of quotaGaps({ quota: input.quota, requisitions: [...reqs.values()], branches: input.branches, positions: input.positions, today })) {
+    const requestDate = g.reportDate && g.reportDate < today ? g.reportDate : today;
+    for (let n = 1, made = 0; made < g.missing; n++) {
+      const ref = `QUOTA:${g.branchCode}:${g.positionCode}:${g.reportDate ?? ""}:${n}`;
+      if (sourceRefs.has(ref)) continue;
+      createReq({ branch: g.branchCode, position: g.positionCode, requestDate, source: "Quota", sourceRef: ref });
+      made++;
+      s.fromQuota++;
+    }
   }
 
   function applyHire(hire: HirePlan) {

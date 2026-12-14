@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { assignTa, personKey, planProcessing, type ProcessorInput, type ProcessorPlan } from "@/lib/domain/processor";
 import { parseSettings } from "@/lib/domain/settings";
-import type { Approval, Employee, ImportNewEmployee, ImportResign, ImportTransfer } from "@/lib/domain/types";
+import type { Approval, Employee, ImportNewEmployee, ImportResign, ImportTransfer, QuotaLine } from "@/lib/domain/types";
 import { branch, offer, positions, req } from "./helpers";
 
 const today = "2026-11-17";
@@ -26,6 +26,7 @@ function input(over: Partial<ProcessorInput> = {}, imports: Partial<ProcessorInp
     channels: ["JobThai"],
     newHires: [],
     employees: [],
+    quota: [],
     reviewQueue: [],
     newId: (p) => `${p}-${++n}`,
     ...over,
@@ -260,6 +261,79 @@ describe("HR's employee list", () => {
     expect(run([emp(), emp({ employee_id: "2" })])).toHaveLength(0);
     // The position name breaks a tie between two people of the same name.
     expect(run([emp(), emp({ employee_id: "2", position_name: "Store Manager" })])).toMatchObject([{ employee_id: "37147" }]);
+  });
+});
+
+describe("HR's Quota", () => {
+  // Report of 2026-11-10; today is 2026-11-17.
+  const line = (p: Partial<QuotaLine> = {}): QuotaLine => ({ branch_code: "BKK-012", position_code: "SALES", quota: 3, actual: 1, report_date: "2026-11-10", ...p });
+  const fromQuota = (p: ProcessorPlan) => p.reqAppend.filter((r) => r.source === "Quota");
+
+  test("opens a Vacancy for each seat short, dated the report, with the branch's TA, once", () => {
+    const i = input({ quota: [line()] });
+    const plan = planProcessing(i);
+    expect(fromQuota(plan).map((r) => [r.branch_code, r.position_code, r.request_date, r.status, r.ta_email])).toEqual([
+      ["BKK-012", "SALES", "2026-11-10", "Vacancy", "store@example.com"],
+      ["BKK-012", "SALES", "2026-11-10", "Vacancy", "store@example.com"],
+    ]);
+    expect(plan.summary).toMatchObject({ created: 2, fromQuota: 2 });
+    expect(nothingToDo(planProcessing(applied(i, plan)))).toBe(0);
+  });
+
+  test("seats already accounted for: open now, on Offer, on Hold, or closed since the report", () => {
+    const plan = planProcessing(
+      input({
+        quota: [line({ quota: 6, actual: 1 })],
+        requisitions: [
+          req({ id: "V", status: "Vacancy" }),
+          req({ id: "O", status: "Offer", offer_id: "X" }),
+          req({ id: "H", status: "Hold" }),
+          req({ id: "P", status: "PendingCancel" }),
+          req({ id: "HIRED", status: "Hired", closed_at: "2026-11-10" }),
+          // Not covering: closed before the report (the report already counts it), or opening only later.
+          req({ id: "OLD", status: "Hired", closed_at: "2026-11-09" }),
+          req({ id: "LATER", status: "Vacancy", request_date: "2026-11-30" }),
+        ],
+      }),
+    );
+    expect(fromQuota(plan)).toHaveLength(0);
+    const one = planProcessing(input({ quota: [line({ quota: 7, actual: 1 })], requisitions: [req({ id: "V", status: "Vacancy" }), req({ id: "LATER", status: "Vacancy", request_date: "2026-11-30" })] }));
+    expect(fromQuota(one)).toHaveLength(5);
+  });
+
+  test("nothing for a seat that is full or over, a closed or unknown branch, an unknown or uncounted position", () => {
+    const plan = planProcessing(
+      input({
+        branches: [branch({ branch_code: "BKK-012" }), branch({ branch_code: "SHUT", status: "Closed" }), branch({ branch_code: "GONE", close_date: "2026-11-01" })],
+        positions: [...positions, { position_code: "BTB", position_name: "PIA BTB Dedicate", position_group: "Store", sla_days: null }],
+        quota: [
+          line({ quota: 1, actual: 1 }),
+          line({ position_code: "SM", quota: 1, actual: 2 }),
+          line({ branch_code: "SHUT" }),
+          line({ branch_code: "GONE" }),
+          line({ branch_code: "NOPE" }),
+          line({ position_code: "NOPE" }),
+          line({ position_code: "BTB" }),
+        ],
+      }),
+    );
+    expect(fromQuota(plan)).toHaveLength(0);
+  });
+
+  test("this run's hires count: a seat filled from the employee list is not reopened", () => {
+    const plan = planProcessing(
+      input({
+        quota: [line({ quota: 1, actual: 0, report_date: "2026-11-16" })],
+        requisitions: [req({ id: "O1", status: "Offer", offer_id: "OF1" })],
+        offers: [offer({ id: "OF1", req_id: "O1" })],
+        employees: [{ employee_id: "9", title: "นาย", first_name: "สมชาย", last_name: "ใจดี", branch_code: "BKK-012", position_name: "Sales", c_level: "", status: "", status_date: null, report_date: null }],
+      }),
+    );
+    expect(plan.summary).toMatchObject({ hired: 1, fromQuota: 0 });
+  });
+
+  test("a report dated ahead of today opens from today", () => {
+    expect(fromQuota(planProcessing(input({ quota: [line({ quota: 2, report_date: "2026-12-01" })] })))[0].request_date).toBe(today);
   });
 });
 

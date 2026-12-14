@@ -44,6 +44,7 @@ const CARD = "rounded-3xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_30px
 function Summary({ s }: { s: RunSummary }) {
   const items: [string, number][] = [
     ["สร้างตำแหน่งใหม่", s.created],
+    ["ในนั้นเปิดจาก Quota", s.fromQuota ?? 0],
     ["ปิดจากโอนย้าย", s.transferred],
     ["ยกเลิกจากร้านปิด", s.cancelled],
     ["เปลี่ยนเป็น Hired", s.hired],
@@ -54,7 +55,7 @@ function Summary({ s }: { s: RunSummary }) {
     <section aria-live="polite" className={cn(CARD, "space-y-4 p-5")}>
       <h2 className="font-heading font-medium">ผลการประมวลผลล่าสุด</h2>
       {s.closedMonth && <p className="text-sm text-muted-foreground">ปิดงวดเดือน {s.closedMonth} แล้ว ตัวเลขของเดือนนี้ใน Reports จะไม่เปลี่ยนอีก</p>}
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {items.map(([k, v]) => (
           <div key={k} className="rounded-2xl bg-muted px-4 py-3">
             <dt className="text-xs text-muted-foreground">{k}</dt>

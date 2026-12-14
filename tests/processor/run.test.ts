@@ -19,7 +19,8 @@ describe("runProcessor on the demo dataset", () => {
     const repo = new MemoryRepo(fixtures);
     const first = await runProcessor("ju@example.com", repo);
     expect(first).toMatchObject({
-      created: 2 /* resigns */ + 3 /* transfer-out vacancies */ + 2 /* new store */,
+      created: 2 /* resigns */ + 3 /* transfer-out vacancies */ + 2 /* new store */ + 3 /* seats short in the demo Quota */,
+      fromQuota: 3,
       transferred: 1,
       cancelled: 1,
       hired: 1,

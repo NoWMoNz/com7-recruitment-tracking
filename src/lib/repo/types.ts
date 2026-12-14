@@ -1,6 +1,7 @@
 import type {
   Approval,
   Branch,
+  Employee,
   ImportInitial,
   ImportNewEmployee,
   ImportRequisition,
@@ -51,6 +52,7 @@ interface RowMap {
   Import_Requisition: ImportRequisition;
   Import_Resign: ImportResign;
   Quota: QuotaLine;
+  Employees: Employee;
   Import_Transfer: ImportTransfer;
   Import_NewEmployee: ImportNewEmployee;
   StatusLog: StatusLogEntry;

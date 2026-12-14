@@ -154,6 +154,22 @@ export interface QuotaLine {
   report_date: LocalDate;
 }
 
+/** One person on HR's "รายชื่อออกไอดี" list (the Employees tab): who holds a position now. Reference only, not a vacancy. */
+export interface Employee {
+  employee_id: string;
+  title: string;
+  first_name: string;
+  last_name: string;
+  branch_code: string;
+  /** The position as HR names it (some have no position code in the system). */
+  position_name: string;
+  c_level: string;
+  /** "ลาออก" / "เริ่มงาน" as HR marked it, empty = working as normal. */
+  status: string;
+  status_date: LocalDate | null;
+  report_date: LocalDate | null;
+}
+
 export type ReviewType = "UnmatchedHire" | "TransferNoReq" | "OfferAtClosedStore" | "ResignWithdrawn";
 
 export const REVIEW_TYPE_LABEL: Record<ReviewType, string> = {

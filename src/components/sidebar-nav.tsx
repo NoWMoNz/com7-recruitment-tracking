@@ -31,6 +31,7 @@ const GROUPS: Group[] = [
       { href: "/tracking", label: "ติดตามการสรรหา" },
       { href: "/hired", label: "Hired" },
       { href: "/manpower", label: "กำลังพล" },
+      { href: "/employees", label: "พนักงานปัจจุบัน" },
     ],
   },
   {

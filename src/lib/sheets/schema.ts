@@ -17,6 +17,7 @@ export type TabName =
   | "Import_Requisition"
   | "Import_Resign"
   | "Quota"
+  | "Employees"
   | "Import_Transfer"
   | "Import_NewEmployee"
   | "Requisitions"
@@ -81,6 +82,11 @@ const defs: [TabName, boolean, ColSpec[]][] = [
     "branch_code", "position_code", "headcount:n", "request_date:d", "source", "note", "processed_at",
   )],
   ["Quota", false, cols("branch_code", "position_code", "quota:n", "actual:n", "report_date:d")],
+  // Everyone HR lists as holding an employee ID ("รายชื่อออกไอดี"), replaced whole by each report. Reference only:
+  // status ("ลาออก" / "เริ่มงาน", empty = working) with status_date feeds Import_Resign / Import_NewEmployee, not this tab.
+  ["Employees", false, cols(
+    "employee_id", "title", "first_name", "last_name", "branch_code", "position_name", "c_level", "status", "status_date:d", "report_date:d",
+  )],
   ["Import_Resign", false, cols(
     "employee_id", "title", "first_name", "last_name", "branch_code", "position_code", "effective_date:d",
     "processed_at", "cancelled_at", "cancelled_by", "cancel_note",

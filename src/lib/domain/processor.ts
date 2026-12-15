@@ -2,7 +2,7 @@ import { formatThaiDate } from "./dates";
 import { branchLabel } from "./people";
 import { TITLES } from "./offer";
 import { slaFor, type AppSettings } from "./settings";
-import { quotaGaps } from "./quota-gaps";
+import { QUOTA_CUT_PREFIX, quotaGaps } from "./quota-gaps";
 import { holdDays, computeTat } from "./tat";
 import type {
   Approval,
@@ -60,7 +60,7 @@ export interface ProcessorInput {
   newHires: NewHire[];
   /** HR's employee list (Employees tab): an open Offer whose person is on it is hired with that ID. */
   employees: Employee[];
-  /** HR's Quota report: a seat short and not covered in the system becomes a Vacancy. */
+  /** HR's Quota report: a seat short and not covered in the system becomes a Vacancy; open seats beyond it are cancelled. */
   quota: QuotaLine[];
   reviewQueue: ReviewItem[];
   imports: {
@@ -89,6 +89,8 @@ export interface ProcessorSummary {
   waiting: number;
   /** Of `created`, the Vacancies opened because HR's Quota showed a seat short. */
   fromQuota: number;
+  /** Open seats cancelled because HR's Quota no longer shows them short (not in `cancelled`). */
+  cutByQuota: number;
   skipped: Skipped[];
 }
 
@@ -148,7 +150,7 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
     logAppend: [],
     reviewAppend: [],
     importMarks: { Import_Initial: [], Import_Requisition: [], Import_Resign: [], Import_Transfer: [], Import_NewEmployee: [] },
-    summary: { created: 0, transferred: 0, cancelled: 0, hired: 0, review: 0, waiting: 0, fromQuota: 0, skipped: [] },
+    summary: { created: 0, transferred: 0, cancelled: 0, hired: 0, review: 0, waiting: 0, fromQuota: 0, cutByQuota: 0, skipped: [] },
   };
   const s = plan.summary;
 
@@ -387,9 +389,24 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
     applyHire(hireFromOffer({ offer: o, req: r, employee: { employee_id: e.employee_id, start_date: startDate }, today, settings, log: input.log, positions }));
   }
 
-  // 8. HR's Quota: open a Vacancy for every seat HR reports short that the system does not cover yet. Last, so it
-  //    sees this run's hires, transfers and closures. Never cancels anything: a surplus is for a person to decide.
-  for (const g of quotaGaps({ quota: input.quota, requisitions: [...reqs.values()], branches: input.branches, positions: input.positions, today })) {
+  // 8. HR's Quota, as edited in the Quota tab: open a Vacancy for every seat it shows short that the system does
+  //    not cover yet, and cancel open seats (Hold, then the newest Vacancy) it no longer shows short. Last, so it
+  //    sees this run's hires, transfers and closures. Offers and pending approvals are never cancelled.
+  const cutByQuota = new Set(input.log.filter((e) => e.to_status === "Cancel" && String(e.ref_id ?? "").startsWith(QUOTA_CUT_PREFIX)).map((e) => e.req_id));
+  for (const g of quotaGaps({ quota: input.quota, requisitions: [...reqs.values()], branches: input.branches, positions: input.positions, today, cutByQuota })) {
+    for (const id of g.cut) {
+      const from = reqs.get(id)!.status;
+      patchReq(id, { status: "Cancel", status_date: today, closed_at: today });
+      addLog({
+        req_id: id,
+        from_status: from,
+        to_status: "Cancel",
+        effective_date: today,
+        note: `Quota ไม่ขาดแล้ว${g.reportDate ? ` (รายงาน ${formatThaiDate(g.reportDate)})` : ""}`,
+        ref_id: `${QUOTA_CUT_PREFIX}${g.branchCode}:${g.positionCode}:${g.reportDate ?? ""}`,
+      });
+      s.cutByQuota++;
+    }
     const requestDate = g.reportDate && g.reportDate < today ? g.reportDate : today;
     for (let n = 1, made = 0; made < g.missing; n++) {
       const ref = `QUOTA:${g.branchCode}:${g.positionCode}:${g.reportDate ?? ""}:${n}`;

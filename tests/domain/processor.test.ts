@@ -335,6 +335,61 @@ describe("HR's Quota", () => {
   test("a report dated ahead of today opens from today", () => {
     expect(fromQuota(planProcessing(input({ quota: [line({ quota: 2, report_date: "2026-12-01" })] })))[0].request_date).toBe(today);
   });
+
+  const cut = (p: ProcessorPlan) => p.reqUpdate.filter((u) => u.patch.status === "Cancel").map((u) => u.id);
+
+  test("cancels the open seats Quota no longer shows short: Hold first, then the newest Vacancy; once", () => {
+    const i = input({
+      // 3 short, but the report already knows 5 open seats: 2 too many.
+      quota: [line({ quota: 4, actual: 1 })],
+      requisitions: [
+        req({ id: "V_OLD", status: "Vacancy", request_date: "2026-11-01" }),
+        req({ id: "V_NEW", status: "Vacancy", request_date: "2026-11-05" }),
+        req({ id: "H", status: "Hold", request_date: "2026-11-03" }),
+        req({ id: "O", status: "Offer", offer_id: "X", request_date: "2026-11-02" }),
+        req({ id: "P", status: "PendingCancel", request_date: "2026-11-04" }),
+      ],
+    });
+    const plan = planProcessing(i);
+    expect(cut(plan)).toEqual(["H", "V_NEW"]);
+    expect(plan.reqUpdate.find((u) => u.id === "H")!.patch).toMatchObject({ status: "Cancel", status_date: today, closed_at: today });
+    expect(plan.logAppend.map((e) => [e.req_id, e.from_status, e.to_status, e.ref_id])).toEqual([
+      ["H", "Hold", "Cancel", "QUOTACUT:BKK-012:SALES:2026-11-10"],
+      ["V_NEW", "Vacancy", "Cancel", "QUOTACUT:BKK-012:SALES:2026-11-10"],
+    ]);
+    expect(plan.summary).toMatchObject({ cutByQuota: 2, cancelled: 0, fromQuota: 0 });
+    expect(nothingToDo(planProcessing(applied(i, plan)))).toBe(0);
+  });
+
+  test("a seat cancelled by Quota opens again when Quota shows it short again", () => {
+    const i = input({ quota: [line({ quota: 1, actual: 1 })], requisitions: [req({ id: "V", status: "Vacancy", request_date: "2026-11-01" })] });
+    const plan = planProcessing(i);
+    expect(cut(plan)).toEqual(["V"]);
+    const again = planProcessing({ ...applied(i, plan), quota: [line({ quota: 1, actual: 0 })] });
+    expect(fromQuota(again)).toHaveLength(1);
+    expect(cut(again)).toEqual([]);
+  });
+
+  test("never cancels an Offer, a pending approval, or a seat opened after the report", () => {
+    const plan = planProcessing(
+      input({
+        quota: [line({ quota: 1, actual: 1 })],
+        requisitions: [
+          req({ id: "O", status: "Offer", offer_id: "X" }),
+          req({ id: "P", status: "PendingHold" }),
+          // A resignation after the report: HR's numbers still count that person.
+          req({ id: "LATER", status: "Vacancy", request_date: "2026-11-12" }),
+        ],
+      }),
+    );
+    expect(cut(plan)).toEqual([]);
+    expect(plan.summary.cutByQuota).toBe(0);
+  });
+
+  test("a seat cancelled by hand after the report is not reopened", () => {
+    const plan = planProcessing(input({ quota: [line({ quota: 1, actual: 0 })], requisitions: [req({ id: "C", status: "Cancel", closed_at: "2026-11-12" })] }));
+    expect(fromQuota(plan)).toHaveLength(0);
+  });
 });
 
 describe("Import_Requisition and Import_Initial", () => {

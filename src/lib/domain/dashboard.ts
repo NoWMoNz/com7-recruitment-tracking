@@ -40,6 +40,14 @@ export function statsOf(rows: TrackingRow[]): RowStats {
   };
 }
 
+/** Positions still being recruited for (and Offers) per company, most open first. */
+export function byCompany(rows: TrackingRow[]): { name: string; open: number; offers: number }[] {
+  return [...bucket(rows, (r) => r.company)]
+    .map(([name, rs]) => ({ name, open: rs.filter((r) => r.status !== "Offer").length, offers: rs.filter((r) => r.status === "Offer").length }))
+    .filter((c) => c.open + c.offers > 0)
+    .sort((a, b) => b.open - a.open || a.name.localeCompare(b.name, "th"));
+}
+
 function bucket(rows: TrackingRow[], key: (r: TrackingRow) => string): Map<string, TrackingRow[]> {
   const m = new Map<string, TrackingRow[]>();
   for (const r of rows) {

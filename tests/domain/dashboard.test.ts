@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { buildTrend, groupOpen, longestOpen, momentum, nearSla, offersWaiting, provinceStats, summarize, sumTrend } from "@/lib/domain/dashboard";
+import { buildTrend, byCompany, groupOpen, longestOpen, momentum, nearSla, offersWaiting, provinceStats, summarize, sumTrend } from "@/lib/domain/dashboard";
 import { parseSettings } from "@/lib/domain/settings";
 import { branch, positions, req, user } from "./helpers";
 import type { TrackingRow } from "@/lib/domain/tracking";
 
 function row(p: Partial<TrackingRow> & Pick<TrackingRow, "id">): TrackingRow {
   return {
-    region: "ภาคกลาง", province: "", bu: "Apple", am: "", rm: "", branchCode: "B1", branchName: "B1", positionName: "Sales", requestDate: "2026-10-02",
+    region: "ภาคกลาง", province: "", bu: "Apple", company: "Com7", am: "", rm: "", branchCode: "B1", branchName: "B1", positionName: "Sales", requestDate: "2026-10-02",
     status: "Vacancy", upcoming: false, tat: 10, tatResult: "InProgress", agingBand: "green", taEmail: "mind@example.com", ta: "mind@example.com",
     taName: "มายด์", offerName: null, offerDate: null, offerChannel: null, offer: null, startOverdue: false, holdDays: 0, slaDays: 30, canEdit: false, version: 1, ...p,
   };
@@ -171,5 +171,21 @@ describe("trend", () => {
     const fresh = [{ month: "2026-10", rows: [] }, { month: "2026-11", rows: [{ region: "ภาคกลาง", bu: "Apple", am: "", rm: "", ta: "", new: 996, offers: 0, closed: 0, cancel: 0, hold: 0, open: 996, tatOffers: 0, tatDays: 0, slaDays: 0 }] }];
     expect(momentum(sumTrend(fresh, {})).openDelta).toBeNull();
     expect(momentum([])).toEqual({ openDelta: null, offers: 0, avgTat: null, avgSla: null, tatDelta: null });
+  });
+});
+
+describe("byCompany", () => {
+  test("counts open positions and Offers per company, most open first, leaving out upcoming ones", () => {
+    const got = byCompany([
+      row({ id: "1", company: "Double7" }),
+      row({ id: "2" }),
+      row({ id: "3" }),
+      row({ id: "4", status: "Offer", agingBand: null }),
+      row({ id: "5", company: "Double7", upcoming: true }),
+    ]);
+    expect(got).toEqual([
+      { name: "Com7", open: 2, offers: 1 },
+      { name: "Double7", open: 1, offers: 0 },
+    ]);
   });
 });

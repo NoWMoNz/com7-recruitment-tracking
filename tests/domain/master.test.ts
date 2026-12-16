@@ -5,7 +5,7 @@ import { branch, positions, req, user } from "./helpers";
 const ju = user({ email: "ju@example.com", role: "super_admin", name: "จู" });
 const mind = user({ email: "mind@example.com", name: "มายด์" });
 const boss = user({ email: "boss@example.com", role: "viewer" });
-const branches = [branch({ branch_code: "BKK-012", region: "ภาคกลาง" }), branch({ branch_code: "CNX-001", region: "ภาคเหนือ" })];
+const branches = [branch({ branch_code: "BKK-012", region: "ภาคกลาง", company: "Com7" }), branch({ branch_code: "CNX-001", region: "ภาคเหนือ" })];
 const ctx = (over: Partial<MasterContext> = {}): MasterContext => ({
   existingKeys: new Set(), originalKey: null, branches, positions, users: [ju, mind, boss], viewer: ju, ...over,
 });
@@ -13,26 +13,26 @@ const now = new Date("2026-11-18T03:00:00.000Z");
 
 describe("validateMaster", () => {
   test("branch: normalises code, requires name and region, checks dates and uniqueness", () => {
-    const ok = validateMaster("Branches", { branch_code: "kkn-008", branch_name: " ขอนแก่น ", region: "ภาคอีสาน", status: "Closed", close_date: "31/12/2026" }, ctx());
+    const ok = validateMaster("Branches", { branch_code: "kkn-008", branch_name: " ขอนแก่น ", region: "ภาคอีสาน", company: "Com7", status: "Closed", close_date: "31/12/2026" }, ctx());
     expect(ok.ok && ok.value).toMatchObject({ branch_code: "KKN-008", branch_name: "ขอนแก่น", close_date: "2026-12-31", open_date: null });
     const bad = validateMaster("Branches", { branch_code: "BKK-012", branch_name: "", region: "", status: "Closed", open_date: "2026-12-01", close_date: "2026-11-01" }, ctx({ existingKeys: new Set(["BKK-012"]) }));
-    expect(!bad.ok && Object.keys(bad.errors).sort()).toEqual(["branch_code", "branch_name", "close_date", "region"]);
+    expect(!bad.ok && Object.keys(bad.errors).sort()).toEqual(["branch_code", "branch_name", "close_date", "company", "region"]);
   });
 
   test("branch: keeps AM, RM, TA and the full name, trimmed", () => {
-    const ok = validateMaster("Branches", { branch_code: "A1", branch_name: "x", region: "ภาคกลาง", status: "Open", am: " โชคชัย ", rm: "ฐกรกฤตย์", ta: " Chuthathip ", full_name: " ID 1060_BB_Emquartier_Sukhumvit " }, ctx());
+    const ok = validateMaster("Branches", { branch_code: "A1", branch_name: "x", region: "ภาคกลาง", company: "Com7", status: "Open", am: " โชคชัย ", rm: "ฐกรกฤตย์", ta: " Chuthathip ", full_name: " ID 1060_BB_Emquartier_Sukhumvit " }, ctx());
     expect(ok.ok && ok.value).toMatchObject({ am: "โชคชัย", rm: "ฐกรกฤตย์", ta: "Chuthathip", full_name: "ID 1060_BB_Emquartier_Sukhumvit" });
   });
 
   test("branch: Closed needs the closing date; any other status has none (re-opening clears it)", () => {
-    const closed = validateMaster("Branches", { branch_code: "A1", branch_name: "x", region: "ภาคกลาง", status: "Closed" }, ctx());
+    const closed = validateMaster("Branches", { branch_code: "A1", branch_name: "x", region: "ภาคกลาง", company: "Com7", status: "Closed" }, ctx());
     expect(!closed.ok && closed.errors.close_date).toBe("กรอกวันที่ปิดร้าน");
-    const reopened = validateMaster("Branches", { branch_code: "A1", branch_name: "x", region: "ภาคกลาง", status: "Open", open_date: "01/12/2026", close_date: "31/12/2026" }, ctx());
+    const reopened = validateMaster("Branches", { branch_code: "A1", branch_name: "x", region: "ภาคกลาง", company: "Com7", status: "Open", open_date: "01/12/2026", close_date: "31/12/2026" }, ctx());
     expect(reopened.ok && reopened.value).toMatchObject({ open_date: "2026-12-01", close_date: null });
   });
 
   test("editing keeps the original key and doesn't clash with itself", () => {
-    const r = validateMaster("Branches", { branch_code: "OTHER", branch_name: "x", region: "ภาคกลาง" }, ctx({ originalKey: "BKK-012", existingKeys: new Set(["BKK-012"]) }));
+    const r = validateMaster("Branches", { branch_code: "OTHER", branch_name: "x", region: "ภาคกลาง", company: "Com7" }, ctx({ originalKey: "BKK-012", existingKeys: new Set(["BKK-012"]) }));
     expect(r.ok && r.value.branch_code).toBe("BKK-012");
   });
 

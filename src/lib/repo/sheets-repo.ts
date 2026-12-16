@@ -1,4 +1,4 @@
-import { findRowNumberById, objectToRow, rowsToObjects } from "@/lib/sheets/rows";
+import { findRowNumberById, headerKey, objectToRow, rowsToObjects } from "@/lib/sheets/rows";
 import { TABS, type TabName } from "@/lib/sheets/schema";
 import { MissingColumnError, MissingTabError, NotFoundError, type Repo, type RowOf } from "./types";
 import { applyPatch } from "./versioning";
@@ -262,7 +262,8 @@ export class SheetsRepo implements Repo {
   /** Columns of the spec that a patch names but the sheet's header does not have: writing them would silently drop them. */
   private assertPatchColumns(tab: TabName, header: string[], patch: AnyRow): void {
     const known = new Set(TABS[tab].columns.map((c) => c.key));
-    const missing = Object.keys(patch).filter((k) => patch[k] !== undefined && known.has(k) && !header.includes(k));
+    const have = new Set(header.map(headerKey));
+    const missing = Object.keys(patch).filter((k) => patch[k] !== undefined && known.has(k) && !have.has(headerKey(k)));
     if (missing.length) throw new MissingColumnError(tab, missing);
   }
 
@@ -273,7 +274,8 @@ export class SheetsRepo implements Repo {
       throw e;
     });
     const header = (values[0] ?? []).map((h) => String(h).trim());
-    const missing = columns.filter((c) => !header.includes(c));
+    const have = new Set(header.map(headerKey));
+    const missing = columns.filter((c) => !have.has(headerKey(c)));
     if (missing.length) throw new MissingColumnError(tab, missing);
   }
 

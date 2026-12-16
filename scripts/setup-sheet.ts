@@ -61,7 +61,7 @@ async function main() {
   const extra = tabs.flatMap((t, i) => {
     const have = (headers.data.valueRanges?.[i]?.values?.[0] ?? []).map((h) => String(h).trim());
     if (!have.length) return [];
-    const missing = TABS[t].columns.map((c) => c.key).filter((k) => !have.includes(k));
+    const missing = TABS[t].columns.map((c) => c.key).filter((k) => !have.some((h) => h.toLowerCase() === k.toLowerCase()));
     if (!missing.length) return [];
     added.push(`${t} (${missing.join(", ")})`);
     return [{ range: `${t}!${columnLetter(have.length + 1)}1`, values: [missing] }];

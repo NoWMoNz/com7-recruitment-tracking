@@ -7,6 +7,8 @@
  *   Branches        ทุกสาขาในไฟล์ (ภาค/จังหวัด/BU ตามไฟล์, AM/RM จากชีต Zone, ร้านที่ชื่อลงท้าย "(ปิด…)" เป็น Closed พร้อมวันปิด)
  *   Positions       ทุกตำแหน่ง พร้อมรหัสจากชีต Quota01_Summary
  *   Quota           โควต้าและคนปัจจุบันของทุกสาขา × ตำแหน่ง (วางทับแท็บ Quota ทั้งแท็บทุกครั้งที่ import)
+ *                   Branches และ Quota ต่อท้ายด้วยแถวของ BU อื่นที่ไฟล์นี้ไม่มี (เช่น Double7 จาก pnpm double7:import)
+ *                   ตามที่อยู่ใน Sheet ตอนนี้ วางทับแล้วจึงไม่หาย
  *   Import_Initial  1 แถวต่อ 1 อัตราที่ขาด (สถานะ Vacancy, วันที่แจ้งสรรหา = วันที่ของรายงาน) ไม่รวมร้านที่ปิดแล้ว
  *                   บรรทัดที่คอลัมน์ Hold = "hold" ใช้จำนวนจากคอลัมน์ Hold_ หรือ Hold_2 (ชีต Data All (Revise)):
  *                   อัตราจำนวนนั้นเป็นสถานะ Hold พร้อมวันที่เริ่มพัก = วันที่ของรายงาน ส่วนที่เหลือเป็น Vacancy
@@ -19,8 +21,8 @@
 import { basename, dirname, extname, join } from "node:path";
 import ExcelJS from "exceljs";
 import { UNCOUNTED_POSITIONS } from "../src/lib/domain/counted-positions";
-import type { Branch, LocalDate } from "../src/lib/domain/types";
-import { allColumns, codesFromSummary, convertQuota, holdCount, peopleFromZone, reportDateFromName, type QuotaRow, type ZoneRow } from "../src/lib/import/quota";
+import type { Branch, LocalDate, QuotaLine } from "../src/lib/domain/types";
+import { allColumns, codesFromSummary, convertQuota, holdCount, otherBuRows, peopleFromZone, reportDateFromName, type QuotaRow, type ZoneRow } from "../src/lib/import/quota";
 import { createSheetsClient } from "../src/lib/sheets/google-auth";
 import { rowsToObjects } from "../src/lib/sheets/rows";
 import { TABS, type TabName } from "../src/lib/sheets/schema";
@@ -142,11 +144,11 @@ function addTab(book: ExcelJS.Workbook, tab: TabName, rows: object[]) {
   ws.views = [{ state: "frozen", ySplit: 1 }];
 }
 
-/** Shops already Closed in the Sheet's Branches tab, with their close date. */
-async function closedInSheet(spreadsheetId: string): Promise<Map<string, LocalDate | null>> {
-  const res = await createSheetsClient().spreadsheets.values.get({ spreadsheetId, range: "Branches!A:ZZ", valueRenderOption: "UNFORMATTED_VALUE", dateTimeRenderOption: "SERIAL_NUMBER" });
-  const { rows } = rowsToObjects<Branch>(TABS.Branches, res.data.values ?? []);
-  return new Map(rows.filter((b) => b.status === "Closed" && b.branch_code).map((b) => [b.branch_code, b.close_date]));
+/** The Sheet's Branches and Quota tabs. */
+async function readSheet(spreadsheetId: string): Promise<{ branches: Branch[]; quota: QuotaLine[] }> {
+  const res = await createSheetsClient().spreadsheets.values.batchGet({ spreadsheetId, ranges: ["Branches!A:ZZ", "Quota!A:ZZ"], valueRenderOption: "UNFORMATTED_VALUE", dateTimeRenderOption: "SERIAL_NUMBER" });
+  const [b, q] = res.data.valueRanges ?? [];
+  return { branches: rowsToObjects<Branch>(TABS.Branches, b?.values ?? []).rows, quota: rowsToObjects<QuotaLine>(TABS.Quota, q?.values ?? []).rows };
 }
 
 const started = Date.now();
@@ -177,21 +179,22 @@ async function main() {
   if (!zoneSheet) console.warn("! ไม่พบชีต Zone — AM/RM จะว่าง");
   const zone = peopleFromZone(zoneSheet ? readZone(zoneSheet) : []);
   const sheetId = process.env.SHEET_ID;
-  let closedInSystem = new Map<string, LocalDate | null>();
-  if (args.includes("--no-sheet")) console.warn("! --no-sheet: ไม่ได้อ่านร้านที่ปิดจาก Sheet");
-  else if (!sheetId) console.warn("! ไม่มี SHEET_ID (.env.local): ไม่ได้อ่านร้านที่ปิดจาก Sheet ร้านที่ไฟล์ HR ไม่ได้เขียนว่าปิดจะเป็น Open");
-  else {
-    closedInSystem = await closedInSheet(sheetId);
-    log(`อ่านร้านที่ปิดในแท็บ Branches ได้ ${closedInSystem.size} ร้าน`);
-  }
+  let inSheet: { branches: Branch[]; quota: QuotaLine[] } = { branches: [], quota: [] };
+  if (args.includes("--no-sheet")) console.warn("! --no-sheet: ไม่ได้อ่าน Sheet (ร้านที่ปิด และร้านของ BU อื่นเช่น Double7 จะไม่อยู่ในไฟล์ผลลัพธ์)");
+  else if (!sheetId) console.warn("! ไม่มี SHEET_ID (.env.local): ไม่ได้อ่าน Sheet ร้านที่ไฟล์ HR ไม่ได้เขียนว่าปิดจะเป็น Open และร้านของ BU อื่นจะไม่อยู่ในไฟล์ผลลัพธ์");
+  else inSheet = await readSheet(sheetId);
+  const closedInSystem = new Map<string, LocalDate | null>(inSheet.branches.filter((b) => b.status === "Closed" && b.branch_code).map((b) => [b.branch_code, b.close_date]));
+  if (sheetId && !args.includes("--no-sheet")) log(`อ่านร้านที่ปิดในแท็บ Branches ได้ ${closedInSystem.size} ร้าน`);
   const result = convertQuota(rows, summary.codes, date, zone.byId, { closedInSystem });
   const named = result.branches.filter((b) => b.am || b.rm).length;
+  // Branches and Quota are pasted over the whole tab: carry along the rows of other companies' reports (e.g. Double7).
+  const other = otherBuRows(result.branches, inSheet.branches, inSheet.quota);
 
   const out = new ExcelJS.Workbook();
-  addTab(out, "Branches", result.branches);
+  addTab(out, "Branches", [...result.branches, ...other.branches]);
   addTab(out, "Positions", result.positions);
   addTab(out, "Import_Initial", result.initial);
-  addTab(out, "Quota", result.quota);
+  addTab(out, "Quota", [...result.quota, ...other.quota]);
   const target = opt("out") ?? join(dirname(input), `${basename(input, extname(input))} - import.xlsx`);
   log("กำลังเขียนไฟล์ผลลัพธ์");
   await out.xlsx.writeFile(target);
@@ -206,6 +209,7 @@ async function main() {
   console.log(`Quota           ${result.quota.length} บรรทัด (สาขา × ตำแหน่ง)
 Import_Initial  ${s.openings} อัตราที่ขาด (จาก ${s.shortRows} คู่สาขา-ตำแหน่ง) · ตำแหน่งที่เกินโควต้า ${s.over} อัตรา ไม่ถูกนำเข้า · เป็น Hold ${s.holdOpenings} อัตรา · ร้านที่ปิดแล้ว ${s.closedOpenings} อัตรา ไม่ถูกนำเข้า
                 ตำแหน่งที่ไม่นับรวม (${UNCOUNTED_POSITIONS.join(", ")}) ขาด ${s.uncountedOpenings} อัตรา ไม่ถูกนำเข้า`);
+  if (other.branches.length) console.log(`BU อื่นที่คงไว้ ${[...new Set(other.branches.map((b) => b.bu))].join(", ")}: ${other.branches.length} สาขา · Quota ${other.quota.length} บรรทัด (ต่อท้ายแท็บ Branches และ Quota)`);
   for (const w of [...summary.warnings, ...zone.warnings, ...result.warnings]) console.warn(`! ${w}`);
   console.log(`บันทึกแล้ว: ${target}`);
 }

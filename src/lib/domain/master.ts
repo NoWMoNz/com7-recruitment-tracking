@@ -82,10 +82,12 @@ export function validateMaster(entity: MasterEntity, input: FormInput, ctx: Mast
         rm: text(input.rm),
         full_name: text(input.full_name),
         ta: text(input.ta),
+        company: text(input.company),
       };
       if (status === "Closed" && !row.close_date && !errors.close_date) errors.close_date = "กรอกวันที่ปิดร้าน";
       if (!row.branch_name) errors.branch_name = "กรอกชื่อสาขา";
       if (!row.region) errors.region = "กรอกภาค";
+      if (!row.company) errors.company = "กรอกบริษัท";
       if (row.open_date && row.close_date && (row.close_date as string) < (row.open_date as string)) errors.close_date = "วันปิดต้องไม่ก่อนวันเปิด";
       unique(entity, row, ctx, errors, "branch_code", "มีรหัสสาขานี้แล้ว");
       break;

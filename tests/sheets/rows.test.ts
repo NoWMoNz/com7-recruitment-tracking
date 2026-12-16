@@ -73,6 +73,10 @@ describe("objectToRow", () => {
   test("null becomes empty cell, unknown header column empty", () => {
     expect(objectToRow(spec, ["id", "request_date", "extra"], { id: "R", request_date: null })).toEqual(["R", "", ""]);
   });
+  test("matches header names ignoring case and spaces, both ways (a Sheet header \"Company\" is the company column)", () => {
+    expect(rowsToObjects<Row>(spec, [[" ID ", "Branch_Code"], ["R1", "B1"]]).rows[0]).toMatchObject({ id: "R1", branch_code: "B1" });
+    expect(objectToRow(spec, ["Version", " ID "], { id: "R", version: 2 })).toEqual([2, "R"]);
+  });
 });
 
 describe("findRowNumberById", () => {

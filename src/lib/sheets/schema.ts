@@ -66,6 +66,8 @@ const defs: [TabName, boolean, ColSpec[]][] = [
     "branch_code", "branch_name", "brand", "bu", "province", "region", "status", "open_date:d", "close_date:d", "am", "rm",
     // HR's full shop name (Name_ of the Zone sheet) and the TA who recruits for the shop (Zone TA file).
     "full_name", "ta",
+    // The company the shop belongs to (Com7, Double7); the Sheet's header may be written "Company".
+    "company",
   )],
   ["Positions", false, cols("position_code", "position_name", "position_group", "sla_days:n")],
   ["SourcingChannels", false, cols("channel", "active:b")],

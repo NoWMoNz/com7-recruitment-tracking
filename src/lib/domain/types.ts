@@ -100,6 +100,11 @@ export const UNKNOWN_BU = "ไม่ระบุ BU";
 /** A branch's business unit, or UNKNOWN_BU. */
 export const buOf = (b: { bu?: string } | undefined) => b?.bu?.trim() || UNKNOWN_BU;
 
+/** Shown for a branch whose company is not filled in yet. */
+export const UNKNOWN_COMPANY = "ไม่ระบุบริษัท";
+/** A branch's company (Com7, Double7), or UNKNOWN_COMPANY. */
+export const companyOf = (b: { company?: string } | undefined) => b?.company?.trim() || UNKNOWN_COMPANY;
+
 export interface Branch {
   branch_code: string;
   branch_name: string;
@@ -119,6 +124,8 @@ export interface Branch {
   full_name: string;
   /** The TA who recruits for the shop, by name as in HR's database (e.g. "Chuthathip"); empty = not set. */
   ta: string;
+  /** The company the shop belongs to: Com7, or Double7 (True Shop / Dtac). Empty = not set. */
+  company: string;
 }
 
 export interface Position {

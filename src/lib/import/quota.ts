@@ -54,7 +54,11 @@ export interface ConvertOptions {
   closedInSystem?: ReadonlyMap<string, LocalDate | null>;
   /** Shop IDs left out entirely. Defaults to EXCLUDED_SHOPS. */
   excludedShops?: ReadonlySet<string>;
+  /** Company of the report's shops. Defaults to COM7: HR's "Quota Branch" report covers Com7's shops. */
+  company?: string;
 }
+
+export const COM7 = "Com7";
 
 const CLOSED_MARK = /\s*\(\s*ปิด\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{2,4})\s*\)\s*$/;
 
@@ -228,6 +232,7 @@ export function convertQuota(
         // The shop as HR names it (the same text as the Zone sheet's Name_ column), e.g. "ID 105_Studio 7_Central_Khonkaen".
         full_name: withoutClosedMark(r.shop),
         ta: "",
+        company: options.company ?? COM7,
       });
       if (closed) closedIds.add(id);
     } else if (known.region !== r.region.trim() || known.province !== r.province.trim()) {
@@ -290,6 +295,19 @@ export function convertQuota(
     warnings,
     summary: { branches: branches.size, positions: positions.size, openings: initial.length, shortRows, over, holdOpenings, closedBranches: closedIds.size, closedOpenings, uncountedOpenings, keptClosed, excluded: [...excluded] },
   };
+}
+
+/**
+ * Rows the system holds for other companies' reports (e.g. Double7): branches the file does not list whose BU is
+ * none of the file's BUs, with their Quota lines. The import's Branches and Quota tabs are pasted over the whole
+ * Sheet tab, so they carry these along unchanged.
+ */
+export function otherBuRows(fileBranches: Branch[], sheetBranches: Branch[], sheetQuota: QuotaLine[]): { branches: Branch[]; quota: QuotaLine[] } {
+  const inFile = new Set(fileBranches.map((b) => b.branch_code));
+  const fileBus = new Set(fileBranches.map((b) => b.bu.trim()));
+  const branches = sheetBranches.filter((b) => b.bu.trim() && !inFile.has(b.branch_code) && !fileBus.has(b.bu.trim()));
+  const codes = new Set(branches.map((b) => b.branch_code));
+  return { branches, quota: sheetQuota.filter((l) => codes.has(l.branch_code)) };
 }
 
 /**

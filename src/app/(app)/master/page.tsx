@@ -46,6 +46,7 @@ async function MasterContent({ tab }: { tab: Tab }) {
   const taOptions = assignableUsers(users).map((u) => ({ value: normalizeEmail(u.email), label: `${u.name} (${u.email})` }));
   const regions = [...new Set(branches.map((b) => b.region).filter(Boolean))];
   const bus = [...new Set(branches.map((b) => b.bu).filter(Boolean))].sort((a, b) => a.localeCompare(b, "th"));
+  const companies = [...new Set(branches.map((b) => b.company).filter(Boolean))].sort((a, b) => a.localeCompare(b, "th"));
   const groups = [...new Set(positions.map((p) => p.position_group).filter(Boolean))];
   const defaultSla = settings.find((s) => s.key === "default_sla_days")?.value || "30";
 
@@ -61,6 +62,7 @@ async function MasterContent({ tab }: { tab: Tab }) {
           columns={[
             { key: "label", label: "สาขา" },
             { key: "branch_name", label: "", sub: true },
+            { key: "company", label: "บริษัท" },
             { key: "bu", label: "BU" },
             { key: "brand", label: "", sub: true },
             { key: "region", label: "ภาค" },
@@ -76,6 +78,7 @@ async function MasterContent({ tab }: { tab: Tab }) {
             { name: "branch_code", label: "รหัสสาขา", type: "text", lockOnEdit: true, required: true, placeholder: "เช่น BKK-012" },
             { name: "branch_name", label: "ชื่อสาขา", type: "text", required: true },
             { name: "full_name", label: "ชื่อเต็ม (ตาม HR)", type: "text", placeholder: "เช่น ID 105_Studio 7_Central_Khonkaen", hint: "ตามคอลัมน์ Name_ ในชีต Zone ของ HR · เว้นว่าง = ใช้ ID + รหัส + ชื่อสาขา" },
+            { name: "company", label: "บริษัท", type: "text", required: true, hint: companies.length ? `ที่มี: ${companies.join(", ")}` : "เช่น Com7, Double7" },
             { name: "bu", label: "BU", type: "text", hint: bus.length ? `ที่มี: ${bus.join(", ")}` : "ตาม Group ใหญ่ ในไฟล์ HR เช่น Apple, BaNANA" },
             { name: "brand", label: "แบรนด์ (Group เล็ก)", type: "text" },
             { name: "region", label: "ภาค", type: "text", required: true, hint: regions.length ? `ที่มี: ${regions.join(", ")}` : undefined },

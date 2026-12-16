@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allColumns, branchName, closedDate, codesFromSummary, convertQuota, holdCount, peopleFromZone, reportDateFromName, type QuotaRow } from "@/lib/import/quota";
+import { allColumns, branchName, closedDate, codesFromSummary, convertQuota, holdCount, otherBuRows, peopleFromZone, reportDateFromName, type QuotaRow } from "@/lib/import/quota";
 
 const row = (p: Partial<QuotaRow>): QuotaRow => ({
   id: "103",
@@ -316,5 +316,15 @@ describe("10.12.2026 header layout", () => {
   it("takes the single ชื่อตำแหน่งงาน column as the position when the shop column is headed Shop", () => {
     const h = ["ID", "Shop", "Group เล็ก", "Group ใหญ่", "ภาค", "จังหวัด", "ชื่อตำแหน่งงาน", "Quota", "Actual", "Vacant", "ร้านปิด", "Hold", "Hold_", "TA", "Hold_2"];
     expect(allColumns(h)).toEqual({ id: 1, shop: 2, brand: 3, bu: 4, region: 5, province: 6, position: 7, quota: 8, actual: 9, vacant: 10, holdFlag: 12, holdCounts: [13, 15] });
+  });
+});
+
+describe("otherBuRows", () => {
+  const b = (code: string, bu: string) => ({ branch_code: code, bu }) as import("@/lib/domain/types").Branch;
+  const q = (code: string) => ({ branch_code: code, position_code: "RM", quota: 1, actual: 0, report_date: "2026-12-16" });
+  it("keeps branches of BUs the file does not report, with their Quota lines", () => {
+    const kept = otherBuRows([b("103", "Apple"), b("9", "BaNANA")], [b("103", "Apple"), b("104", "Apple"), b("70002", "Double7"), b("x", "")], [q("103"), q("104"), q("70002")]);
+    expect(kept.branches.map((x) => x.branch_code)).toEqual(["70002"]);
+    expect(kept.quota).toEqual([q("70002")]);
   });
 });

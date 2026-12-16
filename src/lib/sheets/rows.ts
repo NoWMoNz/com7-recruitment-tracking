@@ -46,21 +46,23 @@ function emptyValue(type: ColType): unknown {
   return null;
 }
 
-/** values[0] is the header row. Columns are matched by header name. Fully blank rows are skipped. */
+/** How a header cell is matched to a column key: by name, ignoring case and surrounding spaces ("Company" = company). */
+export const headerKey = (h: unknown) => String(h ?? "").trim().toLowerCase();
+
+/** values[0] is the header row. Columns are matched by header name (see headerKey). Fully blank rows are skipped. */
 export function rowsToObjects<T>(spec: TabSpec, values: unknown[][]): { rows: T[]; issues: ParseIssue[] } {
   const rows: T[] = [];
   const issues: ParseIssue[] = [];
   if (values.length === 0) return { rows, issues };
 
-  const header = values[0].map((h) => String(h ?? "").trim());
-  const index = new Map(header.map((h, i) => [h, i]));
+  const index = new Map(values[0].map((h, i) => [headerKey(h), i]));
 
   for (let r = 1; r < values.length; r++) {
     const raw = values[r] ?? [];
     if (raw.every(isBlank)) continue;
     const obj: Record<string, unknown> = {};
     for (const col of spec.columns) {
-      const i = index.get(col.key);
+      const i = index.get(headerKey(col.key));
       const cell = i === undefined ? undefined : raw[i];
       const parsed = parseCell(col.type, cell);
       if (parsed.ok) {
@@ -78,8 +80,9 @@ export function rowsToObjects<T>(spec: TabSpec, values: unknown[][]): { rows: T[
 /** Builds a row in the order of the sheet's actual header. Dates become serial numbers. */
 export function objectToRow(spec: TabSpec, header: string[], obj: Record<string, unknown>): unknown[] {
   const types = new Map(spec.columns.map((c) => [c.key, c.type]));
+  const keys = new Map(spec.columns.map((c) => [headerKey(c.key), c.key]));
   return header.map((h) => {
-    const key = String(h).trim();
+    const key = keys.get(headerKey(h)) ?? String(h).trim();
     const v = obj[key];
     if (v === undefined || v === null) return "";
     if (types.get(key) === "date" && typeof v === "string" && v !== "") return localDateToSerial(v);

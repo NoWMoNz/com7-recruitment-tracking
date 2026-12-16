@@ -6,6 +6,7 @@ import { agingBand, computeTat, holdDays, tatResult, type AgingBand, type TatRes
 import {
   ON_PROCESS,
   buOf,
+  companyOf,
   type Branch,
   type LocalDate,
   type Offer,
@@ -32,6 +33,8 @@ export interface TrackingRow {
   province: string;
   /** Business unit of the branch (Group ใหญ่). */
   bu: string;
+  /** Company of the branch (Com7, Double7), or UNKNOWN_COMPANY. */
+  company: string;
   /** Area / Regional Manager of the branch; "" when not set. */
   am: string;
   rm: string;
@@ -138,6 +141,7 @@ export function buildTrackingRows(
       region: b?.region || UNKNOWN_REGION,
       province: b?.province ?? "",
       bu: buOf(b),
+      company: companyOf(b),
       ...peopleOfBranch(b),
       branchCode: r.branch_code,
       branchName: branchLabel(r.branch_code, b),

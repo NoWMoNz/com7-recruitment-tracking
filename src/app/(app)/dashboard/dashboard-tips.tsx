@@ -21,6 +21,8 @@ export interface SummaryNote {
   provinces?: string[];
   /** Figures for the band chips; the overall ones stay when absent. */
   stats?: RowStats;
+  /** The positions the note is about, when it is a slice of them: the company split then describes them too. */
+  rows?: TrackingRow[];
 }
 export type NoteFn = (note: SummaryNote | null) => void;
 

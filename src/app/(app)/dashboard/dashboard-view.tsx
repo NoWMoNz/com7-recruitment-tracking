@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { DateRangePicker, type DateRangeValue } from "@/components/ui/date-range-picker";
 import { PeopleFilters } from "@/components/people-filters";
 import { Dropdown } from "@/components/ui/dropdown";
-import { longestOpen, momentum, nearSla, offersWaiting, provinceStats, statsOf, summarize, sumTrend, type RowStats, type TrendMonth } from "@/lib/domain/dashboard";
+import { byCompany, longestOpen, momentum, nearSla, offersWaiting, provinceStats, statsOf, summarize, sumTrend, type RowStats, type TrendMonth } from "@/lib/domain/dashboard";
 import type { OfferOutcome, UpcomingResign } from "@/lib/domain/outlook";
 import { matchesPeople, peopleOptions, type People, type PeopleFilter } from "@/lib/domain/people";
 import type { AgingBand } from "@/lib/domain/tat";
@@ -192,6 +192,10 @@ function Change({ delta, down, up, unit, since }: { delta: number; down: string;
   );
 }
 
+/** Dot colour of a company in the summary card; one not listed gets a neutral slate. Kept clear of the aging-band and Offer colours. */
+const COMPANY_DOT: Record<string, string> = { Com7: "#2563eb", Double7: "#9333ea" };
+const companyDot = (name: string) => COMPANY_DOT[name] ?? "#64748b";
+
 function initial(name: string) {
   return name.trim().slice(0, 1).toUpperCase() || "?";
 }
@@ -244,7 +248,8 @@ function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, ap
   // The slice (rows + a name for it) another card is pointing at; the summary card describes it while it lasts.
   // Same idea for cards that are not lists of requisitions (a meter, approvals, a month).
   const [note, setNote] = useState<SummaryNote | null>(null);
-  const [focus, setFocus] = useState<{ match: (r: TrackingRow) => boolean; label: string } | null>(null);
+  // `company`: the slice is a company tile of the summary card itself, which then keeps the whole split and marks that tile.
+  const [focus, setFocus] = useState<{ match: (r: TrackingRow) => boolean; label: string; company?: string } | null>(null);
 
   const inView = (x: { region: string; province: string; bu: string } & People) =>
     (!bu || x.bu === bu) && (!region || x.region === region) && (!province || normalizeProvince(x.province) === province) && matchesPeople(x, people);
@@ -270,11 +275,30 @@ function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, ap
   );
   // What the summary card talks about: the slice another card is pointing at, else everything in view.
   // Falls back to every row when the filter in force leaves nothing (hovering another region's bar while one region is picked).
-  const focusStats = useMemo(() => {
+  const focusRows = useMemo(() => {
     if (!focus) return null;
     const hit = scoped.filter(focus.match);
-    return statsOf(hit.length > 0 ? hit : rows.filter(focus.match));
+    return hit.length > 0 ? hit : rows.filter(focus.match);
   }, [focus, scoped, rows]);
+  const focusStats = useMemo(() => (focusRows ? statsOf(focusRows) : null), [focusRows]);
+  // Per company: every company in view keeps its tile (so the tiles hold still), counted over the slice pointed at:
+  // a TA, a province, a bar… A note that is not about positions (approvals, a month) leaves the whole view, dimmed.
+  const companies = useMemo(() => {
+    const slice = focus?.company ? scoped : (focusRows ?? note?.rows ?? scoped);
+    const counts = new Map(byCompany(slice).map((c) => [c.name, c]));
+    return byCompany(scoped).map((c) => counts.get(c.name) ?? { name: c.name, open: 0, offers: 0 });
+  }, [focus, focusRows, note, scoped]);
+  const companyDimmed = Boolean(note && !note.rows);
+  const hoverCompany = useCallback(
+    (name: string | null) =>
+      settle(() => {
+        const match = (r: TrackingRow) => r.company === name;
+        setFocus(name ? { match, label: `บริษัท ${name}`, company: name } : null);
+        setNote(null);
+        setSpot(name ? new Set(inRegion.filter((r) => !r.upcoming && r.province && match(r)).map((r) => normalizeProvince(r.province))) : null);
+      }, !name),
+    [settle, inRegion],
+  );
   const view = focusStats ?? note?.stats ?? s;
   const showNote = useCallback<NoteFn>(
     (n) =>
@@ -294,6 +318,7 @@ function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, ap
       sub: st.offers > 0 || st.notMeet > 0 ? [st.offers > 0 && `Offer แล้ว ${st.offers}`, st.notMeet > 0 && `เกินเกณฑ์ TAT ${st.notMeet}`].filter(Boolean).join(" · ") : undefined,
       provinces: rs.filter((r) => !r.upcoming && r.province).map((r) => r.province),
       stats: st,
+      rows: rs,
     };
   };
   // Whole-card hover for the three stat cards.
@@ -457,6 +482,61 @@ function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, ap
                     ))}
                   </ul>
                 </div>
+
+                {companies.length > 0 && (
+                  <section aria-labelledby="summary-company" className={cn("border-t border-black/[0.06] pt-4 text-left transition-opacity duration-300", companyDimmed && "opacity-40")}>
+                    <h3 id="summary-company" className="mb-2 text-center text-xs text-foreground/60">
+                      แยกตามบริษัท
+                    </h3>
+                    <ul className={cn("grid gap-2", companies.length > 1 && "grid-cols-2")}>
+                      {companies.map((c) => {
+                        const total = companies.reduce((n, x) => n + x.open, 0);
+                        const dot = companyDot(c.name);
+                        const show = () => hoverCompany(c.name);
+                        const hide = () => hoverCompany(null);
+                        const marked = focus?.company === c.name;
+                        const quiet = (focus?.company && !marked) || c.open + c.offers === 0;
+                        return (
+                          <li
+                            key={c.name}
+                            tabIndex={0}
+                            aria-label={`${c.name}: เปิดสรรหา ${c.open} ตำแหน่ง (${pctText(c.open, total)})${c.offers ? `, Offer แล้ว ${c.offers}` : ""}`}
+                            onPointerEnter={(e) => e.pointerType !== "touch" && show()}
+                            onPointerLeave={hide}
+                            onFocus={show}
+                            onBlur={hide}
+                            className={cn(
+                              "liquid-glass-tile cursor-default rounded-[1.25rem] px-3 py-2.5 transition-[background-color,transform,opacity] duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
+                              marked && "-translate-y-px bg-white/75 motion-reduce:translate-y-0",
+                              quiet && "opacity-50",
+                            )}
+                          >
+                            <span className="flex items-center justify-between gap-2 text-xs">
+                              <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground/80">
+                                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: dot }} />
+                                <span className="truncate">{c.name}</span>
+                              </span>
+                              <span className="font-heading text-foreground/55 tabular-nums">{pctText(c.open, total)}</span>
+                            </span>
+                            <span className="mt-1.5 flex items-baseline gap-1.5">
+                              <span className="font-heading text-2xl leading-none font-light tabular-nums">{c.open}</span>
+                              <span className="text-[0.7rem] text-foreground/55">ตำแหน่ง</span>
+                            </span>
+                            <span aria-hidden className="mt-2 block h-1 overflow-hidden rounded-full bg-black/[0.06]">
+                              <span
+                                className="block h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
+                                style={{ width: total ? `${(c.open / total) * 100}%` : 0, background: dot }}
+                              />
+                            </span>
+                            <span className="mt-1.5 block text-[0.7rem] text-foreground/55">
+                              Offer แล้ว <span className="font-heading tabular-nums">{c.offers}</span>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                )}
               </div>
             </div>
           </section>
@@ -478,6 +558,7 @@ function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, ap
                       sub: `ยังอยู่ในเกณฑ์ ${s.tat.inProgress} · เกินเกณฑ์ ${s.tat.notMeet}`,
                       provinces: scoped.filter((r) => !r.upcoming && r.tatResult === "NotMeet" && r.province).map((r) => r.province),
                       stats: statsOf(scoped.filter((r) => !r.upcoming && r.tatResult === "NotMeet")),
+                      rows: scoped.filter((r) => r.tatResult === "NotMeet"),
                     })}
                   >
                     <IconChip>

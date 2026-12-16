@@ -690,7 +690,7 @@ function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, ap
                         <IconChip>
                           <Users />
                         </IconChip>
-                        รายผู้รับผิดชอบ (TA)
+                        รายชื่อผู้รับผิดชอบ (TA)
                       </h2>
                       <span className="flex flex-wrap items-center gap-1.5 text-xs text-foreground/65">
                         <span className="rounded-full bg-black/5 px-3 py-1">Offer {s.offers}</span>

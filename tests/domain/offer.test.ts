@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { backdateError, offerEditableUntil, planOffer, planOfferEdit, planTurndown, type OfferInput } from "@/lib/domain/offer";
+import { backdateError, offerEditableUntil, planOffer, planOfferEdit, planOfferMove, planTurndown, type OfferInput } from "@/lib/domain/offer";
 import { parseSettings } from "@/lib/domain/settings";
 import type { StatusLogEntry } from "@/lib/domain/types";
 import { noLog, offer, req, user } from "./helpers";
@@ -194,5 +194,74 @@ describe("planOfferEdit", () => {
     expect(!notMine.ok && notMine.errors.form).toBeTruthy();
     const gone = planOfferEdit(editArgs({ req: { ...offerReq, status: "Vacancy", offer_id: "" } }));
     expect(!gone.ok && gone.errors.form).toBeTruthy();
+  });
+});
+
+describe("planOfferMove", () => {
+  const from = req({ id: "R-PIA", position_code: "PIA", status: "Offer", status_date: "2026-12-14", offer_id: "OFF-1", request_date: "2026-12-10", version: 3 });
+  const to = req({ id: "R-ABSM", position_code: "ABSM", status: "Vacancy", status_date: "2026-12-10", request_date: "2026-12-08", version: 2 });
+  const theOffer = offer({ id: "OFF-1", req_id: "R-PIA", title: "นางสาว", first_name: "กฤษสร", last_name: "จูจ้อย", offer_date: "2026-12-14", tat_at_offer: 4 });
+  const offerLog: StatusLogEntry = { id: "LOG-OFF", req_id: "R-PIA", from_status: "Vacancy", to_status: "Offer", effective_date: "2026-12-14", actor: "mind@example.com", at: "", note: "", ref_id: "OFF-1" };
+  type MoveArgs = Parameters<typeof planOfferMove>[0];
+  const args = (over: Partial<MoveArgs> = {}): MoveArgs => ({
+    from,
+    to,
+    offer: theOffer,
+    reason: " Offer ผิดตำแหน่ง ",
+    names: { from: "PIA", to: "Assistant Branch Sales Manager" },
+    viewer: ju,
+    log: [offerLog],
+    ids: { fromLogId: "LOG-A", toLogId: "LOG-B" },
+    now,
+    ...over,
+  });
+
+  test("moves the offer to the vacant position and puts the old one back to Vacancy, without a turndown", () => {
+    const r = planOfferMove(args());
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    expect(r.value.toPatch).toEqual({ status: "Offer", status_date: "2026-12-14", offer_id: "OFF-1" });
+    expect(r.value.fromPatch).toEqual({ status: "Vacancy", status_date: "2026-12-10", offer_id: "" });
+    expect(r.value.offerPatch).toEqual({ req_id: "R-ABSM", tat_at_offer: 6 });
+    expect(r.value.logPatch).toEqual({ id: "LOG-OFF", patch: { req_id: "R-ABSM" } });
+    expect(r.value.log).toEqual([
+      expect.objectContaining({ id: "LOG-A", req_id: "R-PIA", from_status: "Offer", to_status: "OfferMove", ref_id: "OFF-1", actor: "ju@example.com", note: "ย้าย Offer นางสาวกฤษสร จูจ้อย ไป Assistant Branch Sales Manager: Offer ผิดตำแหน่ง" }),
+      expect.objectContaining({ id: "LOG-B", req_id: "R-ABSM", from_status: "Vacancy", to_status: "OfferMove", ref_id: "OFF-1", note: "รับ Offer นางสาวกฤษสร จูจ้อย ย้ายมาจาก PIA: Offer ผิดตำแหน่ง" }),
+    ]);
+  });
+
+  test("the old position goes back to the date it last became vacant", () => {
+    const released: StatusLogEntry = { ...offerLog, id: "LOG-REL", from_status: "Hold", to_status: "Vacancy", effective_date: "2026-12-12", ref_id: "" };
+    const r = planOfferMove(args({ log: [released, offerLog] }));
+    expect(r.ok && r.value.fromPatch.status_date).toBe("2026-12-12");
+  });
+
+  test("TAT on the new position leaves out its days on hold", () => {
+    const hold: StatusLogEntry[] = [
+      { ...offerLog, id: "H1", req_id: "R-ABSM", from_status: "Vacancy", to_status: "Hold", effective_date: "2026-12-09", ref_id: "" },
+      { ...offerLog, id: "H2", req_id: "R-ABSM", from_status: "Hold", to_status: "Vacancy", effective_date: "2026-12-11", ref_id: "" },
+    ];
+    const r = planOfferMove(args({ log: [...hold, offerLog] }));
+    expect(r.ok && r.value.offerPatch.tat_at_offer).toBe(4);
+  });
+
+  test("only super_admin, with a reason", () => {
+    expect(planOfferMove(args({ viewer: mind })).ok).toBe(false);
+    const r = planOfferMove(args({ reason: "  " }));
+    expect(!r.ok && r.errors.reason).toBeTruthy();
+  });
+
+  test("needs an offered position and a vacant one in the same branch", () => {
+    expect(planOfferMove(args({ to: { ...to, status: "Offer" } })).ok).toBe(false);
+    expect(planOfferMove(args({ to: { ...to, branch_code: "OTHER" } })).ok).toBe(false);
+    expect(planOfferMove(args({ to: from })).ok).toBe(false);
+    expect(planOfferMove(args({ from: { ...from, status: "Vacancy" } })).ok).toBe(false);
+    expect(planOfferMove(args({ offer: { ...theOffer, id: "OFF-9" } })).ok).toBe(false);
+    expect(planOfferMove(args({ offer: null })).ok).toBe(false);
+  });
+
+  test("works without the Offer log row (rows saved before the log existed)", () => {
+    const r = planOfferMove(args({ log: [] }));
+    expect(r.ok && r.value.logPatch).toBeNull();
+    expect(r.ok && r.value.fromPatch.status_date).toBe("2026-12-10");
   });
 });

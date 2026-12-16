@@ -240,3 +240,73 @@ export function planOfferEdit(args: {
   if (Object.keys(offerPatch).length === 0) return { ok: false, errors: { form: "ไม่มีอะไรเปลี่ยน" } };
   return { ok: true, value: { offerPatch, reqPatch, logPatch } };
 }
+
+/**
+ * super_admin corrects an Offer saved on the wrong position: it moves to a vacant position in the same shop and the
+ * old one goes back to Vacancy. Not a turndown: the Offer row, its log row and the offer date move as they are, only
+ * TAT is recomputed against the new position. Each side gets an "OfferMove" log row (no status change) for the record.
+ */
+export function planOfferMove(args: {
+  from: Requisition;
+  to: Requisition;
+  offer: Offer | null;
+  reason: string;
+  /** Position names of both sides, for the log notes. */
+  names: { from: string; to: string };
+  viewer: User;
+  log: StatusLogEntry[];
+  ids: { fromLogId: string; toLogId: string };
+  now: Date;
+}): Plan<{
+  fromPatch: Partial<Requisition>;
+  toPatch: Partial<Requisition>;
+  offerPatch: Partial<Offer>;
+  logPatch: { id: string; patch: Partial<StatusLogEntry> } | null;
+  log: StatusLogEntry[];
+}> {
+  const { from, to, offer, viewer, now } = args;
+  if (viewer.role !== "super_admin") return { ok: false, errors: { form: "ย้าย Offer ได้เฉพาะผู้ดูแลระบบ" } };
+  if (from.status !== "Offer" || !offer || offer.id !== from.offer_id) {
+    return { ok: false, errors: { form: "ตำแหน่งนี้ไม่ได้อยู่ในสถานะ Offer แล้ว กรุณาโหลดใหม่" } };
+  }
+  if (to.id === from.id || to.branch_code !== from.branch_code || to.status !== "Vacancy") {
+    return { ok: false, errors: { target: "เลือกตำแหน่งที่ว่างในสาขาเดียวกัน" } };
+  }
+  const reason = args.reason.trim();
+  if (!reason) return { ok: false, errors: { reason: "กรอกเหตุผลที่ย้าย" } };
+
+  // Back to the day it last became vacant (created, released from hold, or turned down), else its request date.
+  const vacantSince = args.log
+    .filter((e) => e.req_id === from.id && e.to_status === "Vacancy" && e.effective_date <= offer.offer_date)
+    .reduce<LocalDate>((d, e) => (e.effective_date > d ? e.effective_date : d), from.request_date);
+  const offerEntry = args.log.find((e) => e.req_id === from.id && e.to_status === "Offer" && e.ref_id === offer.id);
+  const at = now.toISOString();
+  const person = `${offer.title}${offer.first_name} ${offer.last_name}`;
+  const entry = (req: Requisition, id: string, note: string): StatusLogEntry => ({
+    id,
+    req_id: req.id,
+    from_status: req.status,
+    to_status: "OfferMove",
+    effective_date: at.slice(0, 10),
+    actor: viewer.email,
+    at,
+    note,
+    ref_id: offer.id,
+  });
+  return {
+    ok: true,
+    value: {
+      fromPatch: { status: "Vacancy", status_date: vacantSince, offer_id: "" },
+      toPatch: { status: "Offer", status_date: offer.offer_date, offer_id: offer.id },
+      offerPatch: {
+        req_id: to.id,
+        tat_at_offer: computeTat({ requestDate: to.request_date, endDate: offer.offer_date, holdDays: holdDays(args.log, to.id, offer.offer_date) }),
+      },
+      logPatch: offerEntry ? { id: offerEntry.id, patch: { req_id: to.id } } : null,
+      log: [
+        entry(from, args.ids.fromLogId, `ย้าย Offer ${person} ไป ${args.names.to}: ${reason}`),
+        entry(to, args.ids.toLogId, `รับ Offer ${person} ย้ายมาจาก ${args.names.from}: ${reason}`),
+      ],
+    },
+  };
+}

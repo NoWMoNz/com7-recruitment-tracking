@@ -12,7 +12,7 @@ import type { TrackingRow } from "@/lib/domain/tracking";
 import { cn } from "@/lib/utils";
 import { Field, FIELD, FormError, useSubmit } from "../form-bits";
 import { editRequisition } from "../master/actions";
-import { changeRequisitionTa, submitApprovalRequest, submitOffer, submitOfferEdit, submitTurndown } from "./actions";
+import { changeRequisitionTa, moveOffer, submitApprovalRequest, submitOffer, submitOfferEdit, submitTurndown } from "./actions";
 import { TaNameInput } from "./branch-ta-dialog";
 
 export interface EditContext {
@@ -476,24 +476,91 @@ function TaForm({ row, ctx, onDone }: { row: TrackingRow; ctx: EditContext; onDo
   );
 }
 
-type Action = "offer" | "offerEdit" | "Hold" | "Cancel" | "turndown" | "ta" | "edit";
-const ACTION_LABEL: Record<Action, string> = { offer: "กรอก Offer", offerEdit: "ข้อมูล Offer", Hold: "ขอพัก (Hold)", Cancel: "ขอยกเลิก", turndown: "Turndown", ta: "เปลี่ยน TA", edit: "แก้ไข (ผู้ดูแล)" };
+type Action = "offer" | "offerEdit" | "Hold" | "Cancel" | "turndown" | "move" | "ta" | "edit";
+const ACTION_LABEL: Record<Action, string> = { offer: "กรอก Offer", offerEdit: "ข้อมูล Offer", Hold: "ขอพัก (Hold)", Cancel: "ขอยกเลิก", turndown: "Turndown", move: "ย้าย Offer", ta: "เปลี่ยน TA", edit: "แก้ไข (ผู้ดูแล)" };
 const ACTION_HINT: Record<Action, string> = {
   offer: "บันทึกผู้ได้รับ Offer ของตำแหน่งนี้",
   offerEdit: "ดูหรือแก้ข้อมูล Offer และกำหนดวันเริ่มงาน",
   Hold: "ส่งคำขอพร้อมรูปหลักฐาน ให้ผู้ดูแลระบบอนุมัติ",
   Cancel: "ส่งคำขอพร้อมรูปหลักฐาน ให้ผู้ดูแลระบบอนุมัติ",
   turndown: "ถ้าผู้สมัครปฏิเสธ ให้บันทึก Turndown",
+  move: "Offer ลงผิดตำแหน่ง: ย้ายไปตำแหน่งที่ว่างในสาขาเดียวกัน ตำแหน่งเดิมกลับเป็นว่าง (ไม่นับเป็น Turndown)",
   ta: "ตั้ง TA ของตำแหน่งนี้ตำแหน่งเดียว (เลือก TA ประจำสาขาเพื่อกลับไปใช้ของสาขา)",
   edit: "แก้วันที่แจ้งสรรหาหรือเปลี่ยน TA เจ้าของ",
 };
 
 function actionsFor(target: NonNullable<DialogTarget>, ctx: EditContext): Action[] {
   const base: Action[] = target.mode === "offer" ? ["offer", "Hold", "Cancel", "ta"] : target.mode === "turndown" ? (target.row.offer ? ["offerEdit", "turndown", "ta"] : ["turndown", "ta"]) : [];
-  return ctx.isAdmin ? [...base, "edit"] : base;
+  if (!ctx.isAdmin) return base;
+  return target.mode === "turndown" ? [...base.slice(0, -1), "move", "ta", "edit"] : [...base, "edit"];
 }
 
-export function RequisitionDialog({ target, ctx, onClose }: { target: DialogTarget; ctx: EditContext; onClose: () => void }) {
+/** super_admin: move this row's Offer to a vacant position in the same shop (a correction, not a turndown). */
+function MoveOfferForm({ row, rows, onDone }: { row: TrackingRow; rows: TrackingRow[]; onDone: () => void }) {
+  const uid = useId();
+  const vacant = rows.filter((r) => r.branchCode === row.branchCode && r.id !== row.id && r.status === "Vacancy");
+  const [toId, setToId] = useState(vacant.length === 1 ? vacant[0].id : "");
+  const [reason, setReason] = useState("");
+  const { pending, errors, run, clear } = useSubmit(onDone);
+  const to = vacant.find((r) => r.id === toId);
+  // Preview only; the server recomputes TAT with the new position's hold days up to the offer date.
+  const tat = to && row.offerDate ? Math.max(0, daysBetween(to.requestDate, row.offerDate) - to.holdDays) : null;
+  const meet = to && tat !== null && tat <= to.slaDays;
+
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!to) return;
+        run(() => moveOffer(row.id, row.version, to.id, to.version, reason), `ย้าย Offer ไป ${to.positionName} แล้ว`);
+      }}
+    >
+      <RowSummary row={row} />
+      <FormError message={errors.form} />
+      <p className="rounded-2xl bg-muted px-4 py-3 text-sm">
+        ผู้ได้รับ Offer <b className="font-medium">{row.offerName}</b>
+        {row.offerDate && <span className="text-muted-foreground"> · Offer {formatThaiDate(row.offerDate)}</span>}
+      </p>
+      {vacant.length === 0 ? (
+        <p className="text-sm text-muted-foreground">สาขานี้ไม่มีตำแหน่งที่ว่างให้ย้ายไป ให้เพิ่มตำแหน่งที่ต้องการก่อน แล้วค่อยย้าย</p>
+      ) : (
+        <>
+          <Field id={`${uid}-to`} label="ย้ายไปตำแหน่ง" error={errors.target}>
+            <Dropdown
+              id={`${uid}-to`}
+              value={toId}
+              onChange={(v) => (setToId(v), clear("target"))}
+              options={vacant.map((r) => ({ value: r.id, label: r.positionName, hint: `แจ้งสรรหา ${formatThaiDate(r.requestDate)} · TAT ${r.tat} วัน` }))}
+              placeholder="เลือกตำแหน่งที่ว่าง"
+              invalid={Boolean(errors.target)}
+            />
+          </Field>
+          <Field id={`${uid}-reason`} label="เหตุผลที่ย้าย" error={errors.reason}>
+            <input id={`${uid}-reason`} value={reason} onChange={(e) => (setReason(e.target.value), clear("reason"))} className={FIELD} required placeholder="เช่น Offer ลงผิดตำแหน่ง" />
+          </Field>
+          {to && tat !== null && (
+            <div className="flex items-center justify-between rounded-2xl bg-muted px-4 py-3 text-sm" aria-live="polite">
+              <span>TAT ของ {to.positionName} ณ วันที่ Offer</span>
+              <span className="flex items-center gap-2">
+                <b className="font-heading text-lg tabular-nums">{tat} วัน</b>
+                <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", meet ? "bg-accent text-accent-foreground" : "bg-destructive/10 text-destructive")}>{meet ? "Meet" : "Not Meet"}</span>
+              </span>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">{row.positionName} จะกลับเป็น “ว่าง” โดยไม่บันทึกเป็น Turndown · การย้ายจะถูกบันทึกในประวัติของทั้งสองตำแหน่ง</p>
+          <DialogFooter>
+            <button type="submit" disabled={pending || !to} className="h-10 rounded-full bg-ink-chip px-6 text-sm font-medium text-white outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60">
+              {pending ? "กำลังย้าย…" : "ย้าย Offer"}
+            </button>
+          </DialogFooter>
+        </>
+      )}
+    </form>
+  );
+}
+
+export function RequisitionDialog({ target, ctx, rows, onClose }: { target: DialogTarget; ctx: EditContext; rows: TrackingRow[]; onClose: () => void }) {
   const [action, setAction] = useState<Action>("offer");
   const [openFor, setOpenFor] = useState<string | null>(null);
   const actions = target ? actionsFor(target, ctx) : [];
@@ -541,6 +608,8 @@ export function RequisitionDialog({ target, ctx, onClose }: { target: DialogTarg
             {/* key resets the form when another row or tab is opened */}
             {action === "turndown" ? (
               <TurndownForm key={target.row.id} row={target.row} ctx={ctx} onDone={close} />
+            ) : action === "move" ? (
+              <MoveOfferForm key={`${target.row.id}-move`} row={target.row} rows={rows} onDone={close} />
             ) : action === "offerEdit" ? (
               <OfferEditForm key={`${target.row.id}-offer`} row={target.row} ctx={ctx} onDone={close} />
             ) : action === "offer" ? (

@@ -209,7 +209,7 @@ function Turndowns({ r }: { r: ReportResult }) {
 
 const statusLabel = (s: string) => STATUS_LABEL[s as Status] ?? (s || "สร้าง");
 /** Log rows that record an edit rather than a status change. */
-const EDIT_LABEL: Record<string, string> = { OwnerChange: "เปลี่ยน TA เจ้าของ", RequestDateChange: "แก้วันที่แจ้งสรรหา" };
+const EDIT_LABEL: Record<string, string> = { OwnerChange: "เปลี่ยน TA เจ้าของ", RequestDateChange: "แก้วันที่แจ้งสรรหา", OfferMove: "ย้าย Offer" };
 
 function History({ r }: { r: ReportResult }) {
   const h = r.history;

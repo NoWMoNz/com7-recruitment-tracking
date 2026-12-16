@@ -4,7 +4,7 @@ import { getSessionUser } from "@/lib/auth/session-user";
 import { planRequest } from "@/lib/domain/approval";
 import { planBranchTaName, planRequisitionTaName } from "@/lib/domain/branch-ta";
 import { todayBangkok } from "@/lib/domain/dates";
-import { planOffer, planOfferEdit, planTurndown, type OfferInput } from "@/lib/domain/offer";
+import { planOffer, planOfferEdit, planOfferMove, planTurndown, type OfferInput } from "@/lib/domain/offer";
 import { parseSettings } from "@/lib/domain/settings";
 import type { ApprovalType } from "@/lib/domain/types";
 import { EVIDENCE_TYPES, MAX_EVIDENCE_BYTES, saveEvidence } from "@/lib/evidence/store";
@@ -117,6 +117,53 @@ export async function submitTurndown(reqId: string, expectedVersion: number, inp
     await repo.append("Turndowns", [plan.value.turndown]);
     await repo.remove("Offers", plan.value.turndown.id);
     await repo.append("StatusLog", [plan.value.logEntry]);
+  } catch (e) {
+    return writeError(e);
+  }
+  return { ok: true };
+}
+
+/**
+ * super_admin moves an Offer saved on the wrong position to a vacant one in the same shop (not a turndown).
+ * Both requisitions are version-checked and written in one go first; then the Offer, its log row and the two notes.
+ */
+export async function moveOffer(fromId: string, fromVersion: number, toId: string, toVersion: number, reason: string): Promise<ActionResult> {
+  const viewer = await getSessionUser();
+  if (viewer.role !== "super_admin") return fail("ย้าย Offer ได้เฉพาะผู้ดูแลระบบ");
+  const repo = getRepo();
+  const [from, to, positions, log] = await Promise.all([
+    repo.getFresh("Requisitions", fromId),
+    repo.getFresh("Requisitions", toId),
+    repo.list("Positions"),
+    repo.list("StatusLog"),
+  ]);
+  if (!from || !to) return fail(GONE);
+  if (from.version !== fromVersion || to.version !== toVersion) return fail(CONFLICT);
+  const offer = from.offer_id ? await repo.getFresh("Offers", from.offer_id) : null;
+  const nameOf = (code: string) => positions.find((p) => p.position_code === code)?.position_name || code;
+
+  const plan = planOfferMove({
+    from,
+    to,
+    offer,
+    reason,
+    names: { from: nameOf(from.position_code), to: nameOf(to.position_code) },
+    viewer,
+    log,
+    ids: { fromLogId: newId("LOG"), toLogId: newId("LOG") },
+    now: new Date(),
+  });
+  if (!plan.ok) return plan;
+
+  const v = plan.value;
+  try {
+    await repo.updateMany("Requisitions", [
+      { id: to.id, patch: v.toPatch, expectedVersion: toVersion },
+      { id: from.id, patch: v.fromPatch, expectedVersion: fromVersion },
+    ]);
+    await repo.update("Offers", offer!.id, v.offerPatch);
+    if (v.logPatch) await repo.update("StatusLog", v.logPatch.id, v.logPatch.patch);
+    await repo.append("StatusLog", v.log);
   } catch (e) {
     return writeError(e);
   }

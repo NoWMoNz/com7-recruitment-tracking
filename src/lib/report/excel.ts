@@ -98,7 +98,7 @@ function tablesFor(r: ReportResult): Table[] {
             { header: "รหัส", width: 16 }, { header: "ตำแหน่ง · สาขา", width: 36 }, { header: "วันที่มีผล", width: 12 }, { header: "จาก", width: 14 },
             { header: "เป็น", width: 14 }, { header: "โดย", width: 16 }, { header: "หมายเหตุ", width: 40 },
           ],
-          rows: r.history.items.flatMap((i) => i.entries.map((e) => [i.id, i.title, formatThaiDate(e.date), e.from || "-", e.to === "OwnerChange" ? "เปลี่ยนเจ้าของ" : e.to === "RequestDateChange" ? "แก้วันที่แจ้งสรรหา" : e.to, e.actor, e.note])),
+          rows: r.history.items.flatMap((i) => i.entries.map((e) => [i.id, i.title, formatThaiDate(e.date), e.from || "-", e.to === "OwnerChange" ? "เปลี่ยนเจ้าของ" : e.to === "RequestDateChange" ? "แก้วันที่แจ้งสรรหา" : e.to === "OfferMove" ? "ย้าย Offer" : e.to, e.actor, e.note])),
         },
       ];
   }

@@ -195,7 +195,8 @@ async function MasterTabs({ searchParams }: { searchParams: Promise<{ tab?: stri
           </Link>
         ))}
       </nav>
-      <MasterContent tab={tab} />
+      {/* Keyed by tab: each tab's table starts fresh, so no row (or search) of the last tab is carried over. */}
+      <MasterContent key={tab} tab={tab} />
     </div>
   );
 }

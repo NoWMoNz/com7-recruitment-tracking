@@ -46,7 +46,8 @@ async function TrackingContent({ searchParams }: { searchParams: Promise<{ mine?
     today,
     minDate: earliestDate(today, settings.backdateDays, user.role),
     backdateDays: settings.backdateDays,
-    channels: channelRows.filter((c) => c.active).map((c) => c.channel),
+    // A channel typed twice in the Sheet is offered once.
+    channels: [...new Set(channelRows.filter((c) => c.active).map((c) => c.channel))],
     isAdmin: user.role === "super_admin",
     canChangeBranchTa: user.role !== "viewer",
     taNames: taNameChoices(branches, requisitions),

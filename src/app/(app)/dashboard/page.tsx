@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { getSessionUser } from "@/lib/auth/session-user";
-import { buildTrend } from "@/lib/domain/dashboard";
+import { buildTrend, newStoreProgress } from "@/lib/domain/dashboard";
 import { offerOutcomes, upcomingResignations } from "@/lib/domain/outlook";
 import { buildResignRows } from "@/lib/domain/resign";
 import { todayBangkok } from "@/lib/domain/dates";
@@ -91,6 +91,8 @@ async function DashboardContent() {
   // Looking ahead: resignations still to take effect, and how Offers fared.
   const resigns = upcomingResignations(buildResignRows({ resign, requisitions, branches, positions, users }, user, today));
   const outcomes = offerOutcomes({ offers, newHires, turndowns, requisitions, branches }, user, today);
+  // Shops ticked new_store in Branches and how far each is with its people.
+  const newStores = newStoreProgress({ requisitions, branches, users }, user);
 
   return (
     <DashboardView
@@ -102,6 +104,7 @@ async function DashboardContent() {
       holds={holdRows}
       resigns={resigns}
       outcomes={outcomes}
+      newStores={newStores}
       today={today}
       isAdmin={user.role === "super_admin"}
       title={TITLE}

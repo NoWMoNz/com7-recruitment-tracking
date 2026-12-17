@@ -8,7 +8,8 @@ export interface ParseIssue {
   message: string;
 }
 
-const TRUE_VALUES = new Set(["true", "1", "ใช่", "yes", "y"]);
+// "x" / "✓" are how a cell is ticked by hand; "new store" is what may be typed into the Branches tab's new_store column.
+const TRUE_VALUES = new Set(["true", "1", "ใช่", "yes", "y", "x", "✓", "✔", "new store", "newstore"]);
 
 function isBlank(v: unknown): boolean {
   return v === undefined || v === null || (typeof v === "string" && v.trim() === "");
@@ -46,8 +47,11 @@ function emptyValue(type: ColType): unknown {
   return null;
 }
 
-/** How a header cell is matched to a column key: by name, ignoring case and surrounding spaces ("Company" = company). */
-export const headerKey = (h: unknown) => String(h ?? "").trim().toLowerCase();
+/**
+ * How a header cell is matched to a column key: by name, ignoring case, spaces, "_" and "-"
+ * ("Company" = company; "newstore", "New Store" and "new_store" are one column).
+ */
+export const headerKey = (h: unknown) => String(h ?? "").toLowerCase().replace(/[\s_-]+/g, "");
 
 /** values[0] is the header row. Columns are matched by header name (see headerKey). Fully blank rows are skipped. */
 export function rowsToObjects<T>(spec: TabSpec, values: unknown[][]): { rows: T[]; issues: ParseIssue[] } {

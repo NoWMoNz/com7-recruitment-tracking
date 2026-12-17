@@ -17,6 +17,7 @@ const branch = (p: Partial<Branch>): Branch => ({
   full_name: "ID 70002_True Shop Lotus's Laksi",
   ta: "",
   company: "Double7",
+  new_store: false,
   ...p,
 });
 const positions: Position[] = ["RR-Multi", "SRR-Multi", "RM"].map((c) => ({ position_code: c, position_name: c, position_group: "", sla_days: null }));

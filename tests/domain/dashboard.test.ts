@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { buildTrend, byCompany, groupOpen, longestOpen, momentum, nearSla, offersWaiting, provinceStats, summarize, sumTrend } from "@/lib/domain/dashboard";
+import { buildTrend, byCompany, groupOpen, longestOpen, momentum, nearSla, newStoreProgress, offersWaiting, provinceStats, summarize, sumTrend } from "@/lib/domain/dashboard";
 import { parseSettings } from "@/lib/domain/settings";
 import { branch, positions, req, user } from "./helpers";
 import type { TrackingRow } from "@/lib/domain/tracking";
 
 function row(p: Partial<TrackingRow> & Pick<TrackingRow, "id">): TrackingRow {
   return {
-    region: "ภาคกลาง", province: "", bu: "Apple", company: "Com7", am: "", rm: "", branchCode: "B1", branchName: "B1", positionName: "Sales", requestDate: "2026-10-02",
+    region: "ภาคกลาง", province: "", bu: "Apple", company: "Com7", newStore: false, am: "", rm: "", branchCode: "B1", branchName: "B1", positionName: "Sales", requestDate: "2026-10-02",
     status: "Vacancy", upcoming: false, tat: 10, tatResult: "InProgress", agingBand: "green", taEmail: "mind@example.com", ta: "mind@example.com",
     taName: "มายด์", offerName: null, offerDate: null, offerChannel: null, offer: null, startOverdue: false, holdDays: 0, slaDays: 30, canEdit: false, version: 1, ...p,
   };
@@ -187,5 +187,40 @@ describe("byCompany", () => {
       { name: "Com7", open: 2, offers: 1 },
       { name: "Double7", open: 1, offers: 0 },
     ]);
+  });
+});
+
+describe("newStoreProgress", () => {
+  const shops = [
+    branch({ branch_code: "N1", branch_name: "ร้านใหม่ 1", new_store: true, open_date: "2026-12-01", ta: "Chuthathip" }),
+    branch({ branch_code: "N2", branch_name: "ร้านใหม่ 2", new_store: true }),
+    branch({ branch_code: "N3", branch_name: "ร้านใหม่ปิดแล้ว", new_store: true, status: "Closed", close_date: "2026-12-10" }),
+    branch({ branch_code: "N4", branch_name: "ร้านใหม่ภาคเหนือ", new_store: true, region: "ภาคเหนือ" }),
+    branch({ branch_code: "OLD", branch_name: "ร้านเดิม" }),
+  ];
+  const reqs = [
+    req({ id: "a", branch_code: "N1", status: "Hired" }),
+    req({ id: "b", branch_code: "N1", status: "Transfer" }),
+    req({ id: "c", branch_code: "N1", status: "Offer" }),
+    req({ id: "d", branch_code: "N1", status: "Vacancy" }),
+    req({ id: "e", branch_code: "N1", status: "Cancel" }),
+    req({ id: "f", branch_code: "N2", status: "Vacancy" }),
+    req({ id: "g", branch_code: "N2", status: "Hold" }),
+    req({ id: "h", branch_code: "OLD", status: "Hired" }),
+  ];
+
+  test("every open shop ticked new_store, filled = hired or transferred in over every position but cancelled ones, least filled first", () => {
+    const out = newStoreProgress({ requisitions: reqs, branches: shops, users: [] }, user({ email: "ju@example.com", role: "super_admin" }));
+    expect(out.map((s) => [s.branchCode, s.total, s.closed, s.offers, s.open, s.hold, s.pct])).toEqual([
+      ["N4", 0, 0, 0, 0, 0, null],
+      ["N2", 2, 0, 0, 1, 1, 0],
+      ["N1", 4, 2, 1, 1, 0, 50],
+    ]);
+    expect(out.find((s) => s.branchCode === "N1")).toMatchObject({ openDate: "2026-12-01", taName: "Chuthathip" });
+  });
+
+  test("only the shops in the viewer's scope", () => {
+    const out = newStoreProgress({ requisitions: reqs, branches: shops, users: [] }, user({ email: "n@example.com", role: "viewer", scope: "ภาคเหนือ" }));
+    expect(out.map((s) => s.branchCode)).toEqual(["N4"]);
   });
 });

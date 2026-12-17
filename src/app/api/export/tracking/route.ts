@@ -10,14 +10,18 @@ import { exportViewer, param, xlsxResponse } from "@/lib/report/export-response"
 const STATUSES: TrackingStatusFilter[] = ["Vacancy", "Offer", "Pending"];
 const BANDS: AgingBand[] = ["green", "orange", "red", "darkred"];
 
-/** Excel export of the tracking page with its filters in the query string, scoped to the signed-in user. */
+/**
+ * Excel export of the tracking page with its filters in the query string, scoped to the signed-in user.
+ * Unlike the page it also lists the positions already Hired (every one that passes the filters).
+ */
 export async function GET(request: NextRequest) {
   const v = await exportViewer();
   if ("denied" in v) return v.denied;
   const repo = getRepo();
-  const [requisitions, offers, log, branches, positions, users, settingRows] = await Promise.all([
+  const [requisitions, offers, newHires, log, branches, positions, users, settingRows] = await Promise.all([
     repo.list("Requisitions"),
     repo.list("Offers"),
+    repo.list("NewHires"),
     repo.list("StatusLog"),
     repo.list("Branches"),
     repo.list("Positions"),
@@ -27,13 +31,14 @@ export async function GET(request: NextRequest) {
   const get = param(request.nextUrl.searchParams);
   // Same default as the page: a TA sees their own positions unless they switched to "ทั้งหมด".
   const mineOnly = v.user.role === "ta" && (get("mine") ?? "1") === "1";
-  const rows = buildTrackingRows({ requisitions, offers, log, branches, positions, users, settings: parseSettings(settingRows) }, v.user, todayBangkok(), { mineOnly });
+  const rows = buildTrackingRows({ requisitions, offers, newHires, log, branches, positions, users, settings: parseSettings(settingRows) }, v.user, todayBangkok(), { mineOnly });
   const shown = filterTrackingRows(rows, {
     bu: get("bu"),
     region: get("region"),
     status: STATUSES.find((s) => s === get("status")),
     q: get("q"),
     band: BANDS.find((b) => b === get("band")),
+    newStore: get("newStore") === "1",
     from: get("from"),
     to: get("to"),
     am: get("am"),

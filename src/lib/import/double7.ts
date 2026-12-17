@@ -113,6 +113,7 @@ export function planDouble7(d: {
       full_name: shop.replace(/\s*\(\s*ปิด[^)]*\)\s*$/, "").trim(),
       ta: "",
       company: DOUBLE7_BU,
+      new_store: false,
     });
   }
 

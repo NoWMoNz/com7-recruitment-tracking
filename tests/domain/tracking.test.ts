@@ -129,3 +129,28 @@ describe("buildTrackingRows", () => {
     expect(rows.map((r) => r.id)).toEqual(["a1", "a2", "b", "n"]);
   });
 });
+
+describe("new stores and Hired rows", () => {
+  const newStore = () => data({ branches: [branch({ branch_code: "BKK-012", region: "ภาคกลาง", new_store: true }), branch({ branch_code: "CNX-001", region: "ภาคเหนือ" })] });
+
+  test("a row of a shop ticked new_store is marked, and the New Store filter keeps only those", () => {
+    const rows = buildTrackingRows(newStore(), ju, today, { mineOnly: false });
+    expect(rows.find((r) => r.id === "N1")?.newStore).toBe(false);
+    expect(rows.find((r) => r.id === "V1")?.newStore).toBe(true);
+    expect(byId(filterTrackingRows(rows, { newStore: true }))).toEqual(["O1", "PC", "PH", "U1", "V1"]);
+  });
+
+  test("Hired positions are left out unless the hires are given; then they come with the hire's Offer, TAT and result", () => {
+    expect(buildTrackingRows(newStore(), ju, today, { mineOnly: false }).some((r) => r.status === "Hired")).toBe(false);
+    const hire = { ...offer({ id: "OH", req_id: "HI", offer_date: "2026-10-25" }), employee_id: "E1", start_date: "2026-11-01", hired_at: "2026-11-02", tat: 23, tat_result: "Meet" };
+    const d = newStore();
+    d.requisitions = d.requisitions.map((r) => (r.id === "HI" ? { ...r, offer_id: "OH", closed_at: "2026-11-02" } : r));
+    const rows = buildTrackingRows({ ...d, newHires: [hire] }, ju, today, { mineOnly: false });
+    const h = rows.find((r) => r.id === "HI")!;
+    expect(h).toMatchObject({ status: "Hired", tat: 23, tatResult: "Meet", agingBand: null, upcoming: false, canEdit: false, newStore: true, offerDate: "2026-10-25", startOverdue: false });
+    expect(h.offer?.startDate).toBe("2026-11-01");
+    // Cancelled and transferred positions still stay out; a status filter leaves Hired out too.
+    expect(rows.some((r) => r.id === "C1" || r.id === "T1")).toBe(false);
+    expect(filterTrackingRows(rows, { status: "Vacancy" }).some((r) => r.status === "Hired")).toBe(false);
+  });
+});

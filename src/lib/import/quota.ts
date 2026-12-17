@@ -233,6 +233,7 @@ export function convertQuota(
         full_name: withoutClosedMark(r.shop),
         ta: "",
         company: options.company ?? COM7,
+        new_store: false,
       });
       if (closed) closedIds.add(id);
     } else if (known.region !== r.region.trim() || known.province !== r.province.trim()) {

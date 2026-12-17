@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, RotateCcw, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, RotateCcw, Search, Sparkles } from "lucide-react";
 import { BAND_CLASS, BAND_LABEL, OfferResultText, TatBadge } from "@/components/aging-badge";
 import { ExportLink } from "@/components/export-link";
 import { hasPeople, PeopleFilters } from "@/components/people-filters";
@@ -31,6 +31,8 @@ interface Props {
   initialQ?: string;
   /** Business unit preset from the URL (links from the dashboard). */
   initialBu?: string;
+  /** New stores only, preset from the URL (the dashboard's New Store card). */
+  initialNewStore?: boolean;
 }
 
 interface BranchGroup {
@@ -39,7 +41,21 @@ interface BranchGroup {
   branchName: string;
   branchCode: string;
   province: string;
+  newStore: boolean;
   rows: TrackingRow[];
+}
+
+/** Marks a shop ticked as a new store (ร้านเปิดใหม่) in Branches. */
+export function NewStoreMark({ className }: { className?: string }) {
+  return (
+    <span
+      title="ร้านเปิดใหม่ (New Store)"
+      className={cn("inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 align-middle text-[0.7rem] font-medium whitespace-nowrap text-emerald-800", className)}
+    >
+      <Sparkles aria-hidden className="size-3" />
+      New Store
+    </span>
+  );
 }
 
 
@@ -58,7 +74,7 @@ function groupByBranch(rows: TrackingRow[]): BranchGroup[] {
   for (const r of rows) {
     const key = `${r.region}|${r.branchCode}`;
     if (!groups.has(key)) {
-      groups.set(key, { key, region: r.region, branchName: r.branchName, branchCode: r.branchCode, province: r.province, rows: [] });
+      groups.set(key, { key, region: r.region, branchName: r.branchName, branchCode: r.branchCode, province: r.province, newStore: r.newStore, rows: [] });
     }
     groups.get(key)!.rows.push(r);
   }
@@ -132,7 +148,7 @@ function StatusCell({ row, onOpen, isAdmin }: { row: TrackingRow; onOpen: (t: Di
   );
 }
 
-export function TrackingView({ rows, branches, mineOnly, canFilterMine, editContext, initialBand = null, initialQ = "", initialBu = "" }: Props) {
+export function TrackingView({ rows, branches, mineOnly, canFilterMine, editContext, initialBand = null, initialQ = "", initialBu = "", initialNewStore = false }: Props) {
   const [target, setTarget] = useState<DialogTarget>(null);
   const [taTarget, setTaTarget] = useState<BranchTaTarget | null>(null);
   const [region, setRegion] = useState("");
@@ -140,6 +156,7 @@ export function TrackingView({ rows, branches, mineOnly, canFilterMine, editCont
   const [status, setStatus] = useState<StatusFilter>("");
   const [q, setQ] = useState(initialQ);
   const [band, setBand] = useState<AgingBand | null>(initialBand);
+  const [newStore, setNewStore] = useState(initialNewStore);
   // Request date (วันที่แจ้งสรรหา); null = every date.
   const [range, setRange] = useState<DateRangeValue>(null);
   const [people, setPeople] = useState<PeopleFilter>({});
@@ -148,12 +165,13 @@ export function TrackingView({ rows, branches, mineOnly, canFilterMine, editCont
   const regions = useMemo(() => [...new Set(rows.map((r) => r.region))], [rows]);
   const bus = useMemo(() => [...new Set(rows.map((r) => r.bu))].sort((a, b) => a.localeCompare(b, "th")), [rows]);
   const peopleChoices = useMemo(() => peopleOptions(rows), [rows]);
-  // Band counts come from rows before the band filter so the chips stay stable while you pick one.
-  // Everything but the band; the band chips count from this so they stay stable while one is picked.
   const filter = { bu: bu || undefined, region: region || undefined, status: status || undefined, q: q.trim() || undefined, from: range?.from, to: range?.to, ...people };
-  const base = useMemo(() => filterTrackingRows(rows, filter), [rows, bu, region, status, q, range, people]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Everything but the band and New Store: their chips count from this so they stay stable while one is picked.
+  const unflagged = useMemo(() => filterTrackingRows(rows, filter), [rows, bu, region, status, q, range, people]); // eslint-disable-line react-hooks/exhaustive-deps
+  const base = useMemo(() => (newStore ? unflagged.filter((r) => r.newStore) : unflagged), [unflagged, newStore]);
   const filtered = useMemo(() => (band ? base.filter((r) => r.agingBand === band) : base), [base, band]);
-  const exportHref = `/api/export/tracking?${new URLSearchParams(Object.entries({ ...filter, band: band ?? undefined, mine: canFilterMine ? (mineOnly ? "1" : "0") : undefined }).filter((e): e is [string, string] => Boolean(e[1])))}`;
+  const newStoreCount = useMemo(() => unflagged.filter((r) => r.newStore && (!band || r.agingBand === band)).length, [unflagged, band]);
+  const exportHref = `/api/export/tracking?${new URLSearchParams(Object.entries({ ...filter, band: band ?? undefined, newStore: newStore ? "1" : undefined, mine: canFilterMine ? (mineOnly ? "1" : "0") : undefined }).filter((e): e is [string, string] => Boolean(e[1])))}`;
   const groups = useMemo(() => groupByBranch(filtered), [filtered]);
 
   const offered = filtered.filter((r) => r.status === "Offer").length;
@@ -162,8 +180,9 @@ export function TrackingView({ rows, branches, mineOnly, canFilterMine, editCont
   const avgAging = openNow.length ? Math.round(openNow.reduce((s, r) => s + r.tat, 0) / openNow.length) : null;
   const bandCount = (b: AgingBand) => base.filter((r) => r.agingBand === b).length;
 
-  const hasFilter = bu !== "" || region !== "" || status !== "" || q !== "" || band !== null || range !== null || hasPeople(people);
+  const hasFilter = bu !== "" || region !== "" || status !== "" || q !== "" || band !== null || newStore || range !== null || hasPeople(people);
   const clearFilters = () => {
+    setNewStore(false);
     setRegion("");
     setBu("");
     setStatus("");
@@ -252,7 +271,7 @@ export function TrackingView({ rows, branches, mineOnly, canFilterMine, editCont
           <DateRangePicker id="trk-range" allowAll allLabel="ทุกวันที่แจ้งสรรหา" value={range} onChange={setRange} aria-label="วันที่แจ้งสรรหา" className="w-64" />
         </div>
         <div className="flex items-center gap-2">
-          <ul className="flex min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none]" aria-label="กรองตามจำนวนวันที่ค้าง">
+          <ul className="flex min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none]" aria-label="กรองตามจำนวนวันที่ค้าง และร้านเปิดใหม่">
             {BANDS.map((b) => (
               <li key={b} className="shrink-0">
                 <button
@@ -270,6 +289,21 @@ export function TrackingView({ rows, branches, mineOnly, canFilterMine, editCont
                 </button>
               </li>
             ))}
+            <li className="shrink-0 border-l border-black/10 pl-2">
+              <button
+                type="button"
+                aria-pressed={newStore}
+                onClick={() => setNewStore(!newStore)}
+                className={cn(
+                  "inline-flex h-8 items-center gap-2 rounded-full px-3 text-sm whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  newStore ? "bg-emerald-700 text-white" : "bg-emerald-50 text-emerald-900 hover:bg-emerald-100",
+                )}
+              >
+                <Sparkles aria-hidden className="size-3.5" />
+                New Store
+                <span className="font-heading tabular-nums opacity-70">{newStoreCount}</span>
+              </button>
+            </li>
           </ul>
           {hasFilter && (
             <button type="button" onClick={clearFilters} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:bg-muted">
@@ -313,6 +347,7 @@ export function TrackingView({ rows, branches, mineOnly, canFilterMine, editCont
                     {/* Full shop name as in Branches: wraps instead of being cut off. */}
                     <span className="min-w-0 break-words">
                       {g.branchName}
+                      {g.newStore && <NewStoreMark className="ml-2" />}
                     </span>
                   </span>
                   <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">

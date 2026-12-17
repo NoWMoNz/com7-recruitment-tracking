@@ -1,11 +1,64 @@
 import { normalizeProvince } from "@/lib/geo/province";
 import { daysBetween } from "./dates";
-import { matchesPeople, peopleOfBranch, type People, type PeopleFilter } from "./people";
-import { normalizeEmail } from "./permissions";
+import { branchLabel, branchTaOf, matchesPeople, peopleOfBranch, taOf, type People, type PeopleFilter } from "./people";
+import { inScope, normalizeEmail } from "./permissions";
 import { monthlyRows, previousMonth, monthOf, type ReportData } from "./report";
 import type { AgingBand } from "./tat";
 import type { TrackingRow } from "./tracking";
-import { UNKNOWN_BU, buOf, type LocalDate, type NewHire, type Offer, type Requisition, type Turndown } from "./types";
+import { UNKNOWN_BU, buOf, type Branch, type LocalDate, type NewHire, type Offer, type Requisition, type Turndown, type User } from "./types";
+
+/** How far a new store (ร้านเปิดใหม่) is with its people: every position it opened, except cancelled ones. */
+export interface NewStoreProgress extends People {
+  branchCode: string;
+  branchName: string;
+  region: string;
+  province: string;
+  bu: string;
+  taName: string;
+  openDate: LocalDate | null;
+  /** Positions opened at the shop, except cancelled ones. */
+  total: number;
+  /** Filled: hired, or taken by a transfer in (as the monthly report counts "ปิดได้"). */
+  closed: number;
+  /** Offered, waiting for the person to start. */
+  offers: number;
+  /** Still being recruited for (incl. pending Cancel / Hold requests). */
+  open: number;
+  hold: number;
+  /** closed / total as a whole percent; null when the shop has no positions yet. */
+  pct: number | null;
+}
+
+/** Every open (not Closed) shop ticked new_store that the viewer may see, least filled first. */
+export function newStoreProgress(d: { requisitions: Requisition[]; branches: Branch[]; users: User[] }, viewer: User): NewStoreProgress[] {
+  const userName = new Map(d.users.map((u) => [normalizeEmail(u.email), u.name]));
+  const byBranch = new Map<string, Requisition[]>();
+  for (const r of d.requisitions) byBranch.set(r.branch_code, [...(byBranch.get(r.branch_code) ?? []), r]);
+  return d.branches
+    .filter((b) => b.new_store && b.status !== "Closed" && inScope(viewer, b))
+    .map((b) => {
+      const reqs = (byBranch.get(b.branch_code) ?? []).filter((r) => r.status !== "Cancel");
+      const count = (...s: Requisition["status"][]) => reqs.filter((r) => s.includes(r.status)).length;
+      const closed = count("Hired", "Transfer");
+      return {
+        branchCode: b.branch_code,
+        branchName: branchLabel(b.branch_code, b),
+        region: b.region || "ไม่ระบุ",
+        province: b.province,
+        bu: buOf(b),
+        ...peopleOfBranch(b),
+        ...taOf(b, branchTaOf(b.branch_code, [], reqs), (e) => userName.get(e)),
+        openDate: b.open_date,
+        total: reqs.length,
+        closed,
+        offers: count("Offer"),
+        open: count("Vacancy", "PendingCancel", "PendingHold"),
+        hold: count("Hold"),
+        pct: reqs.length ? Math.round((closed / reqs.length) * 100) : null,
+      };
+    })
+    .sort((a, b) => (a.pct ?? -1) - (b.pct ?? -1) || a.branchName.localeCompare(b.branchName, "th"));
+}
 
 /** A vacancy that has used this share of its SLA (and is not over it yet) counts as "near SLA". */
 export const NEAR_SLA_RATIO = 0.7;

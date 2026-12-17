@@ -154,22 +154,23 @@ async function oneSheet(t: Table, filename: string): Built {
   return { buffer: (await wb.xlsx.writeBuffer()) as ArrayBuffer, filename };
 }
 
-/** The tracking page as on screen (its filters applied by the caller). */
+/** The tracking page (its filters applied by the caller), plus the positions already Hired; Remark marks a new store. */
 export function buildTrackingWorkbook(rows: TrackingRow[]): Built {
+  const hired = rows.filter((r) => r.status === "Hired").length;
   return oneSheet(
     {
       sheet: "ติดตามการสรรหา",
-      title: `ติดตามการสรรหา ${rows.length} ตำแหน่ง`,
+      title: `ติดตามการสรรหา ${rows.length} ตำแหน่ง${hired ? ` (Hired ${hired})` : ""}`,
       columns: [
         { header: "รหัสสาขา", width: 10 }, { header: "สาขา", width: 34 }, { header: "BU", width: 12 }, { header: "ภาค", width: 18 }, { header: "จังหวัด", width: 16 },
         { header: "AM", width: 16 }, { header: "RM", width: 16 }, { header: "TA", width: 16 }, { header: "ตำแหน่ง", width: 24 }, { header: "วันที่แจ้งสรรหา", width: 14 },
         { header: "TAT (วัน)", width: 10 }, { header: "Result", width: 10 }, { header: "สถานะ", width: 16 }, { header: "ชื่อพนักงาน", width: 24 },
-        { header: "วันที่ Offer", width: 12 }, { header: "วันเริ่มงาน", width: 12 }, { header: "Sourcing Channel", width: 16 },
+        { header: "วันที่ Offer", width: 12 }, { header: "วันเริ่มงาน", width: 12 }, { header: "Sourcing Channel", width: 16 }, { header: "Remark", width: 12 },
       ],
       rows: rows.map((r) => [
         r.branchCode, r.branchName, r.bu, r.region, r.province || "-", r.am || "-", r.rm || "-", r.taName || "-", r.positionName, formatThaiDate(r.requestDate),
-        r.tat, r.offerDate ? (r.tatResult === "Meet" ? "Meet" : "Not Meet") : "-", EXPORT_STATUS_LABEL[r.status], r.offerName ?? "-", formatThaiDate(r.offerDate),
-        formatThaiDate(r.offer?.startDate ?? null), r.offerChannel || "-",
+        r.tat, r.offerDate || r.status === "Hired" ? (r.tatResult === "Meet" ? "Meet" : "Not Meet") : "-", r.status === "Hired" ? "Hired" : EXPORT_STATUS_LABEL[r.status],
+        r.offerName ?? "-", formatThaiDate(r.offerDate), formatThaiDate(r.offer?.startDate ?? null), r.offerChannel || "-", r.newStore ? "New Store" : "",
       ]),
     },
     "recruitment-tracking.xlsx",

@@ -83,6 +83,7 @@ export function validateMaster(entity: MasterEntity, input: FormInput, ctx: Mast
         full_name: text(input.full_name),
         ta: text(input.ta),
         company: text(input.company),
+        new_store: isOn(input.new_store),
       };
       if (status === "Closed" && !row.close_date && !errors.close_date) errors.close_date = "กรอกวันที่ปิดร้าน";
       if (!row.branch_name) errors.branch_name = "กรอกชื่อสาขา";

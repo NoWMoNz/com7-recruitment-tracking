@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { DateRangePicker, type DateRangeValue } from "@/components/ui/date-range-picker";
 import { PeopleFilters } from "@/components/people-filters";
 import { Dropdown } from "@/components/ui/dropdown";
-import { byCompany, longestOpen, momentum, nearSla, offersWaiting, provinceStats, statsOf, summarize, sumTrend, type RowStats, type TrendMonth } from "@/lib/domain/dashboard";
+import { byCompany, longestOpen, momentum, nearSla, offersWaiting, provinceStats, statsOf, summarize, sumTrend, type NewStoreProgress, type RowStats, type TrendMonth } from "@/lib/domain/dashboard";
 import type { OfferOutcome, UpcomingResign } from "@/lib/domain/outlook";
 import { matchesPeople, peopleOptions, type People, type PeopleFilter } from "@/lib/domain/people";
 import type { AgingBand } from "@/lib/domain/tat";
@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { normalizeProvince } from "@/lib/geo/province";
 import { TrendChart } from "./trend-chart";
 import { ThailandMap } from "./thailand-map";
-import { ActionTiles, AttentionCard, GroupCard, OutlookTiles, type ApprovalItem, type AttentionTab, type HoldItem } from "./dashboard-sections";
+import { ActionTiles, AttentionCard, GroupCard, NewStoreCard, OutlookTiles, type ApprovalItem, type AttentionTab, type HoldItem } from "./dashboard-sections";
 import { BANDS, BAND_DOT, StatsTip, trackingHref, type NoteFn, type SpotFn, type SummaryNote } from "./dashboard-tips";
 import { CARD, GLASS, IconChip, OFFER_COLOR, pctText, ROW, SPOT, SPOT_BAR, SPOT_BAR_GROUP, SPOT_GROUP, SmoothHeight, StackBar, SWELL, useSettle } from "./dashboard-ui";
 import { TipNote, TipProvider, TipRow, TipTitle, useTip } from "./hover-tip";
@@ -33,6 +33,8 @@ interface Props {
   /** Resignations still to take effect and the Offers of the last 90 days. */
   resigns: UpcomingResign[];
   outcomes: OfferOutcome[];
+  /** Shops ticked new_store and how far each is with its people. */
+  newStores: NewStoreProgress[];
   today: string;
   isAdmin: boolean;
   title: string;
@@ -208,7 +210,7 @@ export function DashboardView(props: Props) {
   );
 }
 
-function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, approvals, holds, resigns, outcomes, today, isAdmin, title }: Props) {
+function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, approvals, holds, resigns, outcomes, newStores, today, isAdmin, title }: Props) {
   const { bind } = useTip();
   const [region, setRegion] = useState("");
   // Request date (วันที่แจ้งสรรหา); null = every date. Everything below counts only the positions requested in it.
@@ -257,6 +259,7 @@ function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, ap
   const scopedHolds = useMemo(() => holds.filter(inView), [holds, region, province, bu, people]); // eslint-disable-line react-hooks/exhaustive-deps
   const scopedResigns = useMemo(() => resigns.filter(inView), [resigns, region, province, bu, people]); // eslint-disable-line react-hooks/exhaustive-deps
   const scopedOutcomes = useMemo(() => outcomes.filter(inView), [outcomes, region, province, bu, people]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scopedNewStores = useMemo(() => newStores.filter(inView), [newStores, region, province, bu, people]); // eslint-disable-line react-hooks/exhaustive-deps
   const longestAll = useMemo(() => longestOpen(scoped, Infinity), [scoped]);
   const nearAll = useMemo(() => nearSla(scoped, undefined, Infinity), [scoped]);
   const waitingAll = useMemo(() => offersWaiting(scoped, today, Infinity), [scoped, today]);
@@ -629,6 +632,9 @@ function DashboardBody({ rows: allRows, hiredRegions, turndownRegions, trend, ap
                 <ActionTiles approvals={scopedApprovals} holds={scopedHolds} near={nearAll} isAdmin={isAdmin} onShowNearSla={showNearSla} onSpot={spotRows} onNote={showNote} />
 
                 <OutlookTiles resigns={scopedResigns} outcomes={scopedOutcomes} today={today} onNote={showNote} />
+
+                {/* Only once some shop is ticked new_store in Branches. */}
+                {newStores.length > 0 && <NewStoreCard stores={scopedNewStores} rows={scoped} today={today} onNote={showNote} />}
 
                 <div className="grid gap-4 xl:grid-cols-2">
                   <AttentionCard

@@ -18,9 +18,9 @@ const place = {
 };
 
 describe("page exports", () => {
-  test("tracking: one line per position with shop, AM / RM, TAT, Result ('-' before an Offer), status, Offer and start date", async () => {
+  test("tracking: one line per position with shop, AM / RM, TAT, Result ('-' before an Offer), status, Offer, start date and Remark", async () => {
     const base: TrackingRow = {
-      id: "V1", region: "ภาคกลาง", province: "กรุงเทพฯ", bu: "Apple", company: "Com7", am: "ก", rm: "R", branchCode: "BKK-012", branchName: "ลาดพร้าว", positionName: "Sales",
+      id: "V1", region: "ภาคกลาง", province: "กรุงเทพฯ", bu: "Apple", company: "Com7", newStore: false, am: "ก", rm: "R", branchCode: "BKK-012", branchName: "ลาดพร้าว", positionName: "Sales",
       requestDate: "2026-10-02", status: "Vacancy", upcoming: false, tat: 46, tatResult: "NotMeet", agingBand: "orange", taEmail: "mind@example.com", ta: "mind@example.com", taName: "มายด์",
       offerName: null, offerDate: null, offerChannel: null, offer: null, startOverdue: false, holdDays: 0, slaDays: 30, canEdit: true, version: 1,
     };
@@ -28,13 +28,17 @@ describe("page exports", () => {
       ...base, id: "O1", status: "Offer", tat: 18, tatResult: "Meet", agingBand: null, offerName: "นายสมชาย ใจดี", offerDate: "2026-10-20", offerChannel: "JobThai",
       offer: { title: "นาย", firstName: "สมชาย", lastName: "ใจดี", phone: "", channel: "JobThai", startDate: "2026-11-01", editableUntil: "" },
     };
-    const { buffer, filename } = await buildTrackingWorkbook([base, offered]);
+    // A Hired position at a new store: status Hired, its TAT and result as hired, Remark New Store.
+    const hired: TrackingRow = { ...offered, id: "H1", status: "Hired", tat: 40, tatResult: "NotMeet", newStore: true, canEdit: false };
+    const { buffer, filename } = await buildTrackingWorkbook([base, offered, hired]);
     expect(filename).toBe("recruitment-tracking.xlsx");
     const [s] = await sheets(buffer);
     expect(s.name).toBe("ติดตามการสรรหา");
-    expect(s.row(2)).toEqual(["รหัสสาขา", "สาขา", "BU", "ภาค", "จังหวัด", "AM", "RM", "TA", "ตำแหน่ง", "วันที่แจ้งสรรหา", "TAT (วัน)", "Result", "สถานะ", "ชื่อพนักงาน", "วันที่ Offer", "วันเริ่มงาน", "Sourcing Channel"]);
-    expect(s.row(3)).toEqual(["BKK-012", "ลาดพร้าว", "Apple", "ภาคกลาง", "กรุงเทพฯ", "ก", "R", "มายด์", "Sales", "02/10/2026", 46, "-", "ว่าง", "-", "-", "-", "-"]);
-    expect(s.row(4).slice(10)).toEqual([18, "Meet", "Offer", "นายสมชาย ใจดี", "20/10/2026", "01/11/2026", "JobThai"]);
+    expect(s.row(2)).toEqual(["รหัสสาขา", "สาขา", "BU", "ภาค", "จังหวัด", "AM", "RM", "TA", "ตำแหน่ง", "วันที่แจ้งสรรหา", "TAT (วัน)", "Result", "สถานะ", "ชื่อพนักงาน", "วันที่ Offer", "วันเริ่มงาน", "Sourcing Channel", "Remark"]);
+    expect(s.row(1)).toEqual(["ติดตามการสรรหา 3 ตำแหน่ง (Hired 1)"]);
+    expect(s.row(3)).toEqual(["BKK-012", "ลาดพร้าว", "Apple", "ภาคกลาง", "กรุงเทพฯ", "ก", "R", "มายด์", "Sales", "02/10/2026", 46, "-", "ว่าง", "-", "-", "-", "-", ""]);
+    expect(s.row(4).slice(10)).toEqual([18, "Meet", "Offer", "นายสมชาย ใจดี", "20/10/2026", "01/11/2026", "JobThai", ""]);
+    expect(s.row(5).slice(10)).toEqual([40, "Not Meet", "Hired", "นายสมชาย ใจดี", "20/10/2026", "01/11/2026", "JobThai", "New Store"]);
   });
 
   test("hold: shop, AM / RM / TA, since when, days held, TAT before the hold and the reason", async () => {
@@ -62,14 +66,14 @@ describe("page exports", () => {
     const out = await sheets(
       (
         await buildMasterWorkbook([
-          { tab: "Branches", rows: [{ branch_code: "BKK-012", branch_name: "ลาดพร้าว", brand: "Studio7", bu: "Apple", province: "กรุงเทพฯ", region: "ภาคกลาง", status: "Open", open_date: null, close_date: "2026-12-31", am: "ก", rm: "R", company: "Com7" }] },
+          { tab: "Branches", rows: [{ branch_code: "BKK-012", branch_name: "ลาดพร้าว", brand: "Studio7", bu: "Apple", province: "กรุงเทพฯ", region: "ภาคกลาง", status: "Open", open_date: null, close_date: "2026-12-31", am: "ก", rm: "R", company: "Com7", new_store: true }] },
           { tab: "Users", rows: [{ email: "ju@example.com", name: "จู", role: "super_admin", scope: "", active: true }] },
         ])
       ).buffer,
     );
     expect(out.map((s) => s.name)).toEqual(["Branches", "Users"]);
-    expect(out[0].row(2)).toEqual(["branch_code", "branch_name", "brand", "bu", "province", "region", "status", "open_date", "close_date", "am", "rm", "full_name", "ta", "company"]);
-    expect(out[0].row(3)).toEqual(["BKK-012", "ลาดพร้าว", "Studio7", "Apple", "กรุงเทพฯ", "ภาคกลาง", "Open", "", "31/12/2026", "ก", "R", "", "", "Com7"]);
+    expect(out[0].row(2)).toEqual(["branch_code", "branch_name", "brand", "bu", "province", "region", "status", "open_date", "close_date", "am", "rm", "full_name", "ta", "company", "new_store"]);
+    expect(out[0].row(3)).toEqual(["BKK-012", "ลาดพร้าว", "Studio7", "Apple", "กรุงเทพฯ", "ภาคกลาง", "Open", "", "31/12/2026", "ก", "R", "", "", "Com7", "TRUE"]);
     expect(out[1].row(3)).toEqual(["ju@example.com", "จู", "super_admin", "", "TRUE"]);
   });
 });

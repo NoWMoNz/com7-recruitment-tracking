@@ -68,6 +68,9 @@ const defs: [TabName, boolean, ColSpec[]][] = [
     "full_name", "ta",
     // The company the shop belongs to (Com7, Double7); the Sheet's header may be written "Company".
     "company",
+    // A shop being opened (ร้านเปิดใหม่), ticked by hand: marked on the tracking page and its export, and listed in the
+    // dashboard's New Store card. The Sheet's header may be written "newstore" or "New Store".
+    "new_store:b",
   )],
   ["Positions", false, cols("position_code", "position_name", "position_group", "sla_days:n")],
   ["SourcingChannels", false, cols("channel", "active:b")],

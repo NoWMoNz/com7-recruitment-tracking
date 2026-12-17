@@ -121,3 +121,17 @@ describe("Import_Resign withdrawal columns", () => {
     expect(TABS.Import_Resign.columns.map((c) => c.key).slice(-3)).toEqual(["cancelled_at", "cancelled_by", "cancel_note"]);
   });
 });
+
+describe("Branches new_store", () => {
+  test("a header written newstore / New Store is the new_store column, ticked with TRUE, x, ✓ or New Store", () => {
+    for (const header of ["newstore", "New Store", "new_store", "NEW-STORE"]) {
+      const { rows } = rowsToObjects<{ branch_code: string; new_store: boolean }>(TABS.Branches, [
+        ["branch_code", header], ["A", true], ["B", "x"], ["C", "✓"], ["D", "New Store"], ["E", ""], ["F", "FALSE"],
+      ]);
+      expect(rows.map((r) => r.new_store)).toEqual([true, true, true, true, false, false]);
+    }
+  });
+  test("a Sheet without the column reads every shop as not new", () => {
+    expect(rowsToObjects<{ new_store: boolean }>(TABS.Branches, [["branch_code"], ["A"]]).rows[0].new_store).toBe(false);
+  });
+});

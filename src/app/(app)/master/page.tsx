@@ -58,7 +58,11 @@ async function MasterContent({ tab }: { tab: Tab }) {
         <MasterTable
           entity="Branches"
           noun="สาขา"
-          rows={rowsOf("Branches", branches).map((r) => ({ ...r, label: branchLabel(String(r.branch_code), { branch_name: String(r.branch_name ?? ""), full_name: String(r.full_name ?? "") }) }))}
+          rows={rowsOf("Branches", branches).map((r) => ({
+            ...r,
+            label: branchLabel(String(r.branch_code), { branch_name: String(r.branch_name ?? ""), full_name: String(r.full_name ?? "") }),
+            new_store_label: r.new_store ? "New Store" : "",
+          }))}
           columns={[
             { key: "label", label: "สาขา" },
             { key: "branch_name", label: "", sub: true },
@@ -71,6 +75,7 @@ async function MasterContent({ tab }: { tab: Tab }) {
             { key: "rm", label: "RM" },
             { key: "ta", label: "TA" },
             { key: "status", label: "สถานะ" },
+            { key: "new_store_label", label: "ร้านเปิดใหม่" },
             { key: "open_date", label: "วันเปิด", format: "date" },
             { key: "close_date", label: "วันปิดร้าน", format: "date" },
           ]}
@@ -87,6 +92,7 @@ async function MasterContent({ tab }: { tab: Tab }) {
             { name: "rm", label: "RM", type: "text", hint: "Regional Manager ตามชีต Zone ในไฟล์ HR" },
             { name: "ta", label: "TA", type: "text", hint: "ชื่อ TA ตาม Database (Zone TA) เช่น Chuthathip" },
             { name: "status", label: "สถานะ", type: "select", required: true, options: BRANCH_STATUSES.map((s) => ({ value: s, label: s })) },
+            { name: "new_store", label: "ร้านเปิดใหม่ (New Store)", type: "checkbox" },
             { name: "open_date", label: "วันเปิดร้าน", type: "date", showWhen: { field: "status", not: "Closed" } },
             { name: "close_date", label: "วันปิดร้าน", type: "date", required: true, showWhen: { field: "status", is: "Closed" }, hint: "บันทึกแล้วตำแหน่งที่ยังเปิดของร้านนี้จะถูกยกเลิกทันที ไม่ว่าวันปิดจะเป็นเดือนไหน (คนที่ Offer ไว้จะส่งไปให้ตรวจ)" },
           ]}

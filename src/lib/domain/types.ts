@@ -126,6 +126,8 @@ export interface Branch {
   ta: string;
   /** The company the shop belongs to: Com7, or Double7 (True Shop / Dtac). Empty = not set. */
   company: string;
+  /** A shop being opened (ร้านเปิดใหม่), ticked in the Sheet; untick it once the shop no longer needs following as new. */
+  new_store: boolean;
 }
 
 export interface Position {

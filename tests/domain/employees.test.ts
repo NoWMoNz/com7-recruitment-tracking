@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildEmployeeRows, filterEmployees } from "@/lib/domain/employees";
 import type { Branch, Employee, User } from "@/lib/domain/types";
 
-const branch = (p: Partial<Branch>): Branch => ({ branch_code: "103", branch_name: "Studio 7 Paradise Park", brand: "Studio7", bu: "Apple", province: "กรุงเทพมหานคร", region: "กรุงเทพมหานคร", status: "Open", open_date: null, close_date: null, am: "", rm: "", full_name: "", ta: "", company: "Com7", ...p });
+const branch = (p: Partial<Branch>): Branch => ({ branch_code: "103", branch_name: "Studio 7 Paradise Park", brand: "Studio7", bu: "Apple", province: "กรุงเทพมหานคร", region: "กรุงเทพมหานคร", status: "Open", open_date: null, close_date: null, am: "", rm: "", full_name: "", ta: "", company: "Com7", new_store: false, ...p });
 const emp = (p: Partial<Employee>): Employee => ({ employee_id: "100", title: "นาย", first_name: "สมชาย", last_name: "ใจดี", branch_code: "103", position_name: "PIA", c_level: "C9", status: "", status_date: null, report_date: "2026-12-10", ...p });
 const user = (p: Partial<User>): User => ({ email: "a@x.com", name: "A", role: "super_admin", scope: "", active: true, ...p });
 

@@ -186,6 +186,9 @@ async function main() {
   const closedInSystem = new Map<string, LocalDate | null>(inSheet.branches.filter((b) => b.status === "Closed" && b.branch_code).map((b) => [b.branch_code, b.close_date]));
   if (sheetId && !args.includes("--no-sheet")) log(`อ่านร้านที่ปิดในแท็บ Branches ได้ ${closedInSystem.size} ร้าน`);
   const result = convertQuota(rows, summary.codes, date, zone.byId, { closedInSystem });
+  // HR's file knows nothing of new stores: shops ticked new_store in the Sheet stay ticked in the tab pasted over it.
+  const newInSheet = new Set(inSheet.branches.filter((b) => b.new_store).map((b) => b.branch_code));
+  for (const b of result.branches) b.new_store = newInSheet.has(b.branch_code);
   const named = result.branches.filter((b) => b.am || b.rm).length;
   // Branches and Quota are pasted over the whole tab: carry along the rows of other companies' reports (e.g. Double7).
   const other = otherBuRows(result.branches, inSheet.branches, inSheet.quota);

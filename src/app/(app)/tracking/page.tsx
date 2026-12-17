@@ -13,7 +13,7 @@ import { TrackingView } from "./tracking-view";
 
 const BAND_VALUES = ["green", "orange", "red", "darkred"] as const;
 
-async function TrackingContent({ searchParams }: { searchParams: Promise<{ mine?: string; band?: string; q?: string; bu?: string }> }) {
+async function TrackingContent({ searchParams }: { searchParams: Promise<{ mine?: string; band?: string; q?: string; bu?: string; newStore?: string }> }) {
   const [user, params] = await Promise.all([getSessionUser(), searchParams]);
   const repo = getRepo();
   const [requisitions, offers, log, branches, positions, users, settingRows, channelRows, assignments] = await Promise.all([
@@ -58,11 +58,12 @@ async function TrackingContent({ searchParams }: { searchParams: Promise<{ mine?
 
   const initialQ = (params.q ?? "").slice(0, 80);
   const initialBu = (params.bu ?? "").slice(0, 60);
+  const initialNewStore = params.newStore === "1";
 
   // Keyed by the preset so a link from the dashboard replaces the filters instead of keeping the old ones.
   return (
     <TrackingView
-      key={`${initialBand ?? ""}|${initialQ}|${initialBu}|${mineOnly}`}
+      key={`${initialBand ?? ""}|${initialQ}|${initialBu}|${initialNewStore}|${mineOnly}`}
       rows={rows}
       branches={heads}
       today={today}
@@ -72,6 +73,7 @@ async function TrackingContent({ searchParams }: { searchParams: Promise<{ mine?
       initialBand={initialBand}
       initialQ={initialQ}
       initialBu={initialBu}
+      initialNewStore={initialNewStore}
     />
   );
 }
@@ -86,7 +88,7 @@ function TrackingSkeleton() {
   );
 }
 
-export default function TrackingPage({ searchParams }: { searchParams: Promise<{ mine?: string; band?: string; q?: string; bu?: string }> }) {
+export default function TrackingPage({ searchParams }: { searchParams: Promise<{ mine?: string; band?: string; q?: string; bu?: string; newStore?: string }> }) {
   return (
     <Suspense fallback={<TrackingSkeleton />}>
       <TrackingContent searchParams={searchParams} />

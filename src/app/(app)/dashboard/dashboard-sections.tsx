@@ -2,16 +2,16 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AlarmClock, ArrowUpRight, Hourglass, Layers, PauseCircle, ShieldCheck, ThumbsDown, TrendingUp, UserMinus } from "lucide-react";
+import { AlarmClock, ArrowUpRight, Hourglass, Layers, PauseCircle, ShieldCheck, Sparkles, ThumbsDown, TrendingUp, UserMinus } from "lucide-react";
 import { TatBadge } from "@/components/aging-badge";
-import { NEAR_SLA_RATIO, OFFER_STALE_DAYS, groupOpen, type TrendPoint } from "@/lib/domain/dashboard";
-import { formatThaiDate } from "@/lib/domain/dates";
+import { NEAR_SLA_RATIO, OFFER_STALE_DAYS, groupOpen, statsOf, type NewStoreProgress, type TrendPoint } from "@/lib/domain/dashboard";
+import { daysBetween, formatThaiDate } from "@/lib/domain/dates";
 import { OFFER_LOOKBACK_DAYS, RESIGN_LOOKAHEAD_DAYS, summarizeDeclines, summarizeResignations, type OfferOutcome, type UpcomingResign } from "@/lib/domain/outlook";
 import type { People } from "@/lib/domain/people";
 import type { TrackingRow } from "@/lib/domain/tracking";
 import { cn } from "@/lib/utils";
-import { ListTip, RowTip, StatsTip, trackingHref, type NoteFn, type SpotFn } from "./dashboard-tips";
-import { CardHeader, GLASS, IconChip, Pills, ROW, SPOT, SPOT_GROUP, StackBar, SWELL } from "./dashboard-ui";
+import { ListTip, RowTip, StatsTip, trackingHref, type NoteFn, type SpotFn, type SummaryNote } from "./dashboard-tips";
+import { CardHeader, GLASS, IconChip, OFFER_COLOR, Pills, ROW, SPOT, SPOT_GROUP, StackBar, SWELL } from "./dashboard-ui";
 import { TipNote, TipRow, TipTitle, useTip } from "./hover-tip";
 
 const NEAR_SLA_PCT = Math.round(NEAR_SLA_RATIO * 100);
@@ -646,6 +646,179 @@ export function GroupCard({ rows, onSpot }: { rows: TrackingRow[]; onSpot: SpotF
           ดูทั้งหมดในหน้าติดตาม
         </Link>
       </footer>
+    </section>
+  );
+}
+
+/* ---------- New stores ---------- */
+
+/** Navy of ปิดสำเร็จ, as in the trend chart. */
+const CLOSED_COLOR = "#0d3d8f";
+/** Tiles shown before "ดูทุกร้าน". */
+const STORE_TILES = 6;
+
+/** Where the shop is against its opening day: "เปิดอีก 5 วัน", "เปิดวันนี้", "เปิดมาแล้ว 16 วัน"; "" with no date. */
+function openingText(openDate: string | null, today: string): string {
+  if (!openDate) return "";
+  const d = daysBetween(today, openDate);
+  return d > 0 ? `เปิดอีก ${d} วัน` : d === 0 ? "เปิดวันนี้" : `เปิดมาแล้ว ${-d} วัน`;
+}
+
+/**
+ * Ring gauge of one shop: navy for the seats filled, yellow straight after it for the Offers still to start,
+ * the rest of the ring empty. The percent filled sits in the middle.
+ */
+function FillRing({ s }: { s: NewStoreProgress }) {
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  const len = (n: number) => (s.total ? (n / s.total) * c : 0);
+  const arc = "transition-[stroke-dasharray,stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none";
+  return (
+    <span className="relative grid size-16 shrink-0 place-items-center">
+      <svg viewBox="0 0 60 60" aria-hidden className="absolute inset-0 size-full -rotate-90">
+        <circle cx="30" cy="30" r={r} fill="none" strokeWidth="7" className="stroke-black/[0.07]" />
+        {s.offers > 0 && (
+          <circle cx="30" cy="30" r={r} fill="none" strokeWidth="7" stroke={OFFER_COLOR} className={arc} strokeDasharray={`${len(s.offers)} ${c}`} strokeDashoffset={-len(s.closed)} />
+        )}
+        {s.closed > 0 && <circle cx="30" cy="30" r={r} fill="none" strokeWidth="7" stroke={CLOSED_COLOR} strokeLinecap={s.closed < s.total ? "round" : "butt"} className={arc} strokeDasharray={`${len(s.closed)} ${c}`} />}
+      </svg>
+      <span className="font-heading text-base leading-none font-medium tabular-nums">
+        {s.pct === null ? "–" : s.pct}
+        {s.pct !== null && <span className="text-[0.6rem] font-normal">%</span>}
+      </span>
+    </span>
+  );
+}
+
+/** What the summary card says about a set of new stores (one shop, or all of them). */
+function storeNote(label: string, stores: NewStoreProgress[], rows: TrackingRow[]): SummaryNote {
+  const sum = (k: "total" | "closed" | "offers" | "open" | "hold") => stores.reduce((n, s) => n + s[k], 0);
+  const total = sum("total");
+  const codes = new Set(stores.map((s) => s.branchCode));
+  const mine = rows.filter((r) => codes.has(r.branchCode));
+  return {
+    label,
+    text: total ? `ปิดคนได้ ${sum("closed")} จาก ${total} ตำแหน่ง (${Math.round((sum("closed") / total) * 100)}%)` : "ยังไม่มีตำแหน่งที่เปิดสรรหา",
+    sub: [sum("offers") > 0 && `Offer รอเข้างาน ${sum("offers")}`, `กำลังสรรหา ${sum("open")}`, sum("hold") > 0 && `Hold ${sum("hold")}`].filter(Boolean).join(" · "),
+    provinces: stores.map((s) => s.province).filter(Boolean),
+    stats: statsOf(mine),
+    rows: mine,
+  };
+}
+
+/**
+ * Shops ticked new_store in Branches (those the filters leave), one tile each with how far it is with its people.
+ * Pointing at a tile (or the total) makes the summary card and the map describe that shop (or every new store).
+ */
+export function NewStoreCard({ stores, rows, today, onNote }: { stores: NewStoreProgress[]; rows: TrackingRow[]; today: string; onNote: NoteFn }) {
+  const { bind } = useTip();
+  const [all, setAll] = useState(false);
+  const shown = all ? stores : stores.slice(0, STORE_TILES);
+  const total = stores.reduce((n, s) => n + s.total, 0);
+  const closed = stores.reduce((n, s) => n + s.closed, 0);
+  const offers = stores.reduce((n, s) => n + s.offers, 0);
+  const done = stores.filter((s) => s.total > 0 && s.closed === s.total).length;
+  return (
+    <section aria-labelledby="newstore-title" className={cn("overflow-hidden rounded-3xl", GLASS)}>
+      <CardHeader
+        id="newstore-title"
+        icon={<Sparkles />}
+        title="ร้านเปิดใหม่ (New Store)"
+        aside={
+          <span
+            tabIndex={stores.length ? 0 : undefined}
+            className="flex items-center gap-3 rounded-full bg-black/5 py-1 pr-1 pl-3 text-xs text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            {...(stores.length
+              ? bind(
+                  <>
+                    <TipTitle sub={`${stores.length} ร้าน`}>ร้านเปิดใหม่ทั้งหมด</TipTitle>
+                    <TipRow dot={CLOSED_COLOR} label="ปิดได้ (เข้างาน / รับโอน)" value={closed} />
+                    <TipRow dot={OFFER_COLOR} label="Offer รอเข้างาน" value={offers} />
+                    <TipRow label="ครบทุกตำแหน่งแล้ว" value={`${done} ร้าน`} />
+                    <TipRow label="ตำแหน่งทั้งหมด" value={total} hl />
+                  </>,
+                  { onSpot: (on) => onNote(on ? storeNote("ร้านเปิดใหม่ทั้งหมด", stores, rows) : null) },
+                )
+              : {})}
+          >
+            <span>
+              ปิดคนได้ <b className="font-heading font-medium text-foreground tabular-nums">{closed}</b>/{total}
+              {total > 0 && <span className="text-foreground/55"> ({Math.round((closed / total) * 100)}%)</span>}
+            </span>
+            <span className="rounded-full bg-ink-chip px-3 py-0.5 text-white">{stores.length} ร้าน</span>
+          </span>
+        }
+      />
+      {stores.length === 0 ? (
+        <p className="border-t border-black/[0.06] px-5 py-8 text-center text-sm text-foreground/65">ไม่มีร้านเปิดใหม่ในตัวกรองนี้</p>
+      ) : (
+        <>
+          <ul className={cn(SPOT_GROUP, "grid gap-3 border-t border-black/[0.06] p-3 sm:grid-cols-2 2xl:grid-cols-3")}>
+            {shown.map((s) => {
+              const opening = openingText(s.openDate, today);
+              return (
+                <li key={s.branchCode}>
+                  <Link
+                    href={trackingHref({ q: s.branchCode, newStore: "1" })}
+                    aria-label={`${s.branchName} ปิดคนได้ ${s.closed} จาก ${s.total} ตำแหน่ง ดูในหน้าติดตาม`}
+                    {...bind(
+                      <>
+                        <TipTitle sub={[s.region, s.openDate && `เปิดร้าน ${formatThaiDate(s.openDate)}`].filter(Boolean).join(" · ")}>{s.branchName}</TipTitle>
+                        <TipRow dot={CLOSED_COLOR} label="ปิดได้ (เข้างาน / รับโอน)" value={s.closed} />
+                        <TipRow dot={OFFER_COLOR} label="Offer รอเข้างาน" value={s.offers} />
+                        <TipRow label="กำลังสรรหา" value={s.open} />
+                        {s.hold > 0 && <TipRow label="Hold" value={s.hold} />}
+                        <TipRow label="ตำแหน่งทั้งหมด" value={s.total} hl />
+                        <TipNote>ไม่นับตำแหน่งที่ Cancel · คลิกเพื่อดูตำแหน่งที่ยังเปิดในหน้าติดตาม</TipNote>
+                      </>,
+                      { onSpot: (on) => onNote(on ? storeNote(s.branchName, [s], rows) : null) },
+                    )}
+                    className={cn(
+                      SPOT,
+                      SWELL,
+                      "flex h-full items-center gap-3 rounded-[1.25rem] bg-white/55 p-3 ring-1 ring-white/80 outline-none hover:bg-white/90 focus-visible:bg-white/90 focus-visible:ring-3 focus-visible:ring-ring/50",
+                    )}
+                  >
+                    <FillRing s={s} />
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 text-sm leading-snug font-medium break-words">{s.branchName}</span>
+                      <span className="mt-0.5 block truncate text-xs text-foreground/60">
+                        {s.region}
+                        {opening && <> · {opening}</>}
+                      </span>
+                      <span className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-foreground/70 tabular-nums">
+                        <span className="inline-flex items-center gap-1">
+                          <span aria-hidden className="size-2 rounded-full" style={{ background: CLOSED_COLOR }} />
+                          ปิด {s.closed}/{s.total}
+                        </span>
+                        {s.offers > 0 && (
+                          <span className="inline-flex items-center gap-1">
+                            <span aria-hidden className="size-2 rounded-full" style={{ background: OFFER_COLOR }} />
+                            Offer {s.offers}
+                          </span>
+                        )}
+                        {s.open > 0 && <span>ว่าง {s.open}</span>}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          {stores.length > STORE_TILES && (
+            <footer className="flex justify-center border-t border-black/[0.06] px-5 py-2.5">
+              <button
+                type="button"
+                aria-expanded={all}
+                onClick={() => setAll(!all)}
+                className="rounded-full bg-ink-chip px-3 py-1 text-xs text-white outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                {all ? "แสดงน้อยลง" : `ดูทุกร้าน (${stores.length})`}
+              </button>
+            </footer>
+          )}
+        </>
+      )}
     </section>
   );
 }

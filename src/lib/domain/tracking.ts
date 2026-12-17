@@ -9,6 +9,7 @@ import {
   companyOf,
   type Branch,
   type LocalDate,
+  type NewHire,
   type Offer,
   type Position,
   type Requisition,
@@ -25,6 +26,8 @@ export interface TrackingData {
   positions: Position[];
   users: User[];
   settings: AppSettings;
+  /** Given: Hired positions are listed too (the Excel export), with the hire's Offer, TAT and result. */
+  newHires?: NewHire[];
 }
 
 export interface TrackingRow {
@@ -35,6 +38,8 @@ export interface TrackingRow {
   bu: string;
   /** Company of the branch (Com7, Double7), or UNKNOWN_COMPANY. */
   company: string;
+  /** The branch is ticked as a new store (ร้านเปิดใหม่) in Branches. */
+  newStore: boolean;
   /** Area / Regional Manager of the branch; "" when not set. */
   am: string;
   rm: string;
@@ -78,6 +83,8 @@ export interface TrackingFilter extends PeopleFilter {
   status?: TrackingStatusFilter;
   q?: string;
   band?: AgingBand;
+  /** Only the branches ticked as new stores. */
+  newStore?: boolean;
   /** Request date (วันที่แจ้งสรรหา) range, both ends inclusive. */
   from?: LocalDate;
   to?: LocalDate;
@@ -101,6 +108,7 @@ export function filterTrackingRows(rows: TrackingRow[], f: TrackingFilter): Trac
       matchesStatus(r, f.status) &&
       matchesText(r, q) &&
       matchesPeople(r, f) &&
+      (!f.newStore || r.newStore) &&
       (!f.from || r.requestDate >= f.from) &&
       (!f.to || r.requestDate <= f.to) &&
       (!f.band || r.agingBand === f.band),
@@ -117,11 +125,14 @@ export function buildTrackingRows(
   const positions = new Map(data.positions.map((p) => [p.position_code, p]));
   const offers = new Map(data.offers.map((o) => [o.id, o]));
   const users = new Map(data.users.map((u) => [normalizeEmail(u.email), u]));
+  const hires = data.newHires ? new Map(data.newHires.map((h) => [h.id, h])) : null;
+  const hireOfReq = new Map((data.newHires ?? []).map((h) => [h.req_id, h]));
   const me = normalizeEmail(viewer.email);
 
   const rows: TrackingRow[] = [];
   for (const r of data.requisitions) {
-    if (!ON_PROCESS.includes(r.status)) continue;
+    const hired = r.status === "Hired";
+    if (!ON_PROCESS.includes(r.status) && !(hired && hires)) continue;
     if (opts.mineOnly && normalizeEmail(r.ta_email) !== me) continue;
 
     const b = branches.get(r.branch_code);
@@ -129,12 +140,14 @@ export function buildTrackingRows(
     if (!inScope(viewer, scopeTarget)) continue;
 
     const position = positions.get(r.position_code);
-    const offer = r.status === "Offer" ? offers.get(r.offer_id) ?? null : null;
-    const end = offer ? offer.offer_date : today;
+    // A Hired position shows its hire (the Offer it kept, with HR's start date) and the TAT fixed when it was hired.
+    const hire = hired && hires ? hires.get(r.offer_id) ?? hireOfReq.get(r.id) ?? null : null;
+    const offer: Offer | null = hire ?? (r.status === "Offer" ? offers.get(r.offer_id) ?? null : null);
+    const end = offer ? offer.offer_date : hired ? (r.closed_at ?? today) : today;
     const held = holdDays(data.log, r.id, end);
-    const tat = computeTat({ requestDate: r.request_date, endDate: end, holdDays: held });
+    const tat = hire ? hire.tat : computeTat({ requestDate: r.request_date, endDate: end, holdDays: held });
     const sla = slaFor(position, data.settings);
-    const canEdit = canEditRequisition(viewer, r);
+    const canEdit = !hired && canEditRequisition(viewer, r);
 
     rows.push({
       id: r.id,
@@ -142,16 +155,17 @@ export function buildTrackingRows(
       province: b?.province ?? "",
       bu: buOf(b),
       company: companyOf(b),
+      newStore: b?.new_store === true,
       ...peopleOfBranch(b),
       branchCode: r.branch_code,
       branchName: branchLabel(r.branch_code, b),
       positionName: position?.position_name || r.position_code,
       requestDate: r.request_date,
       status: r.status,
-      upcoming: r.request_date > today,
+      upcoming: !hired && r.request_date > today,
       tat,
-      tatResult: tatResult(tat, offer !== null, sla),
-      agingBand: offer ? null : agingBand(tat, data.settings.agingBands),
+      tatResult: hire ? (hire.tat_result === "Meet" ? "Meet" : "NotMeet") : tatResult(tat, offer !== null || hired, sla),
+      agingBand: offer || hired ? null : agingBand(tat, data.settings.agingBands),
       taEmail: r.ta_email,
       ...taOf(b, r.ta_email, (e) => users.get(e)?.name, r.ta_name),
       offerName: offer ? `${offer.title}${offer.first_name} ${offer.last_name}`.trim() : null,
@@ -164,11 +178,11 @@ export function buildTrackingRows(
             lastName: offer.last_name,
             phone: canEdit ? offer.phone : "",
             channel: offer.sourcing_channel,
-            startDate: offer.planned_start_date ?? null,
+            startDate: (hire?.start_date ?? offer.planned_start_date) ?? null,
             editableUntil: offerEditableUntil(offer),
           }
         : null,
-      startOverdue: Boolean(offer?.planned_start_date && offer.planned_start_date < today),
+      startOverdue: !hired && Boolean(offer?.planned_start_date && offer.planned_start_date < today),
       holdDays: held,
       slaDays: sla,
       canEdit,

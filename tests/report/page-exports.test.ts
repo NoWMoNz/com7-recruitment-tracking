@@ -42,7 +42,7 @@ describe("page exports", () => {
   });
 
   test("hold: shop, AM / RM / TA, since when, days held, TAT before the hold and the reason", async () => {
-    const hold: HoldRow = { ...place, holdSince: "2026-11-01", daysHeld: 16, tatAtHold: 30, reason: "ปรับปรุงร้าน", approvedBy: "จู", approvedAt: "2026-11-01", canEdit: true };
+    const hold: HoldRow = { ...place, holdSince: "2026-11-01", daysHeld: 16, tatAtHold: 30, reason: "ปรับปรุงร้าน", approvedBy: "จู", approvedAt: "2026-11-01", evidenceRef: "", canEdit: true };
     const [s] = await sheets((await buildHoldWorkbook([hold])).buffer);
     expect(s.name).toBe("Hold");
     expect(s.row(2)).toEqual(["รหัสสาขา", "สาขา", "BU", "ภาค", "AM", "RM", "TA", "ตำแหน่ง", "พักตั้งแต่", "พักมา (วัน)", "TAT ก่อนพัก (วัน)", "เหตุผล", "อนุมัติโดย"]);

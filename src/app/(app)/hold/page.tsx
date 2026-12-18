@@ -4,6 +4,7 @@ import { todayBangkok } from "@/lib/domain/dates";
 import { earliestDate } from "@/lib/domain/offer";
 import { buildHoldRows } from "@/lib/domain/queues";
 import { parseSettings } from "@/lib/domain/settings";
+import { evidenceHref } from "@/lib/evidence/store";
 import { getRepo } from "@/lib/repo";
 import { HoldView } from "./hold-view";
 
@@ -21,7 +22,10 @@ async function HoldContent() {
   ]);
   const today = todayBangkok();
   const settings = parseSettings(settingRows);
-  const rows = buildHoldRows({ requisitions, approvals, log, branches, positions, users }, user, today);
+  const rows = buildHoldRows({ requisitions, approvals, log, branches, positions, users }, user, today).map((r) => ({
+    ...r,
+    evidenceHref: r.evidenceRef ? evidenceHref(r.evidenceRef) : "",
+  }));
   return (
     <HoldView
       rows={rows}

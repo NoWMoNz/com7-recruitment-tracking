@@ -54,7 +54,7 @@ describe("buildHoldRows", () => {
   test("lists Hold requisitions with the frozen TAT, days held, reason and edit right", () => {
     const rows = buildHoldRows(data, mind, "2026-11-17");
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ reqId: "R1", holdSince: "2026-11-01", tatAtHold: 30, daysHeld: 16, reason: "ปรับปรุงร้าน", canEdit: true, taName: "มายด์", approvedAt: "2026-11-01", approvedBy: "จู" });
+    expect(rows[0]).toMatchObject({ reqId: "R1", holdSince: "2026-11-01", tatAtHold: 30, daysHeld: 16, reason: "ปรับปรุงร้าน", canEdit: true, taName: "มายด์", approvedAt: "2026-11-01", approvedBy: "จู", evidenceRef: "local:x" });
     expect(buildHoldRows(data, user({ email: "x@example.com" }), "2026-11-17")[0].canEdit).toBe(false);
   });
 

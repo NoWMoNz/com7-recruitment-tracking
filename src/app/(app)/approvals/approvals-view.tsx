@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Check, ExternalLink, X } from "lucide-react";
+import { Check, ImageIcon, X } from "lucide-react";
+import { EvidenceDialog, type EvidencePhoto } from "@/components/evidence-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { APPROVAL_LABEL } from "@/lib/domain/approval";
 import { formatThaiDate } from "@/lib/domain/dates";
@@ -96,6 +97,7 @@ function DecisionDialog({ pending, onClose }: { pending: Pending; onClose: () =>
 
 export function ApprovalsView({ rows }: { rows: Row[] }) {
   const [pending, setPending] = useState<Pending>(null);
+  const [photo, setPhoto] = useState<EvidencePhoto | null>(null);
 
   if (rows.length === 0) {
     return <p className="rounded-[1.75rem] bg-white/65 py-12 text-center text-muted-foreground ring-1 ring-black/5">ไม่มีคำขอที่รออนุมัติ</p>;
@@ -109,19 +111,18 @@ export function ApprovalsView({ rows }: { rows: Row[] }) {
       <ul className="grid gap-4 xl:grid-cols-2">
         {rows.map((r) => (
           <li key={r.id} className="flex gap-4 rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_30px_rgba(0,0,0,0.05)] ring-1 ring-black/5">
-            <a
-              href={r.evidenceHref}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => setPhoto({ href: r.evidenceHref, positionName: r.positionName, branchName: r.branchName, reason: r.reason })}
               className="group relative block size-28 shrink-0 overflow-hidden rounded-2xl bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:size-36"
-              aria-label={`เปิดรูปหลักฐานของ ${r.positionName} ${r.branchName} ในแท็บใหม่`}
+              aria-label={`ดูรูปหลักฐานของ ${r.positionName} ${r.branchName}`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- private evidence served by our own route */}
               <img src={r.evidenceHref} alt="" className="size-full object-cover transition-transform group-hover:scale-105" />
               <span className="absolute right-1.5 bottom-1.5 grid size-7 place-items-center rounded-full bg-black/55 text-white">
-                <ExternalLink className="size-3.5" aria-hidden />
+                <ImageIcon className="size-3.5" aria-hidden />
               </span>
-            </a>
+            </button>
 
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -159,6 +160,7 @@ export function ApprovalsView({ rows }: { rows: Row[] }) {
         ))}
       </ul>
       <DecisionDialog pending={pending} onClose={() => setPending(null)} />
+      <EvidenceDialog photo={photo} onClose={() => setPhoto(null)} />
     </>
   );
 }

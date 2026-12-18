@@ -126,11 +126,13 @@ export interface HoldRow extends Place {
   /** Who approved the hold and on what date; empty for holds that came from the go-live import. */
   approvedBy: string;
   approvedAt: LocalDate | null;
+  /** Evidence photo of the approved Hold request; empty for holds that came from the go-live import. */
+  evidenceRef: string;
   canEdit: boolean;
 }
 
 /** The Hold page's filters; the Excel export applies the same ones. */
-export function filterHoldRows(rows: HoldRow[], f: { region?: string; q?: string }): HoldRow[] {
+export function filterHoldRows<R extends HoldRow>(rows: R[], f: { region?: string; q?: string }): R[] {
   const needle = f.q?.trim().toLowerCase() ?? "";
   return rows.filter(
     (r) => (!f.region || r.region === f.region) && (!needle || `${r.branchName} ${r.branchCode} ${r.positionName} ${r.taName} ${r.reason}`.toLowerCase().includes(needle)),
@@ -157,6 +159,7 @@ export function buildHoldRows(d: Lookups & { approvals: Approval[]; log: StatusL
       reason: approval?.reason ?? "",
       approvedBy: approval ? nameOf(approval.decided_by) : "",
       approvedAt: approval?.decided_at ? approval.decided_at.slice(0, 10) : null,
+      evidenceRef: approval?.evidence_url ?? "",
       canEdit: canEditRequisition(viewer, r),
     });
   }

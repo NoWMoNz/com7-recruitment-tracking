@@ -2,8 +2,9 @@
 
 import { useId, useMemo, useState } from "react";
 import Link from "next/link";
-import { Play, RotateCcw, Search } from "lucide-react";
+import { ImageIcon, Play, RotateCcw, Search } from "lucide-react";
 import { BAND_CLASS, BAND_LABEL } from "@/components/aging-badge";
+import { EvidenceDialog } from "@/components/evidence-dialog";
 import { ExportLink } from "@/components/export-link";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dropdown } from "@/components/ui/dropdown";
@@ -16,8 +17,10 @@ import { cn } from "@/lib/utils";
 import { Field, FormError, useSubmit } from "../form-bits";
 import { resumeHold } from "./actions";
 
+type Row = HoldRow & { evidenceHref: string };
+
 interface Props {
-  rows: HoldRow[];
+  rows: Row[];
   today: LocalDate;
   minDate?: LocalDate;
   backdateDays: number;
@@ -68,6 +71,7 @@ function ResumeForm({ row, today, minDate, backdateDays, onDone }: Ctx & { row: 
 
 export function HoldView({ rows, bands, ...ctx }: Props) {
   const [target, setTarget] = useState<HoldRow | null>(null);
+  const [photo, setPhoto] = useState<Row | null>(null);
   const [q, setQ] = useState("");
   const [region, setRegion] = useState("");
 
@@ -99,6 +103,22 @@ export function HoldView({ rows, bands, ...ctx }: Props) {
       {r.daysHeld} วัน
     </span>
   );
+
+  const Evidence = ({ r }: { r: Row }) =>
+    r.evidenceHref ? (
+      <button
+        type="button"
+        onClick={() => setPhoto(r)}
+        aria-label={`ดูรูปหลักฐานของ ${r.positionName} ${r.branchName}`}
+        className="group relative block size-12 shrink-0 overflow-hidden rounded-xl bg-muted outline-none ring-1 ring-black/5 focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- private evidence served by our own route */}
+        <img src={r.evidenceHref} alt="" loading="lazy" className="size-full object-cover transition-transform group-hover:scale-105" />
+        <span className="absolute right-0.5 bottom-0.5 grid size-4.5 place-items-center rounded-full bg-black/55 text-white">
+          <ImageIcon className="size-2.5" aria-hidden />
+        </span>
+      </button>
+    ) : null;
 
   const approval = (r: HoldRow) => (r.approvedBy ? `อนุมัติโดย ${r.approvedBy}${r.approvedAt ? ` · ${formatThaiDate(r.approvedAt)}` : ""}` : "ข้อมูลตั้งต้น (ไม่มีคำขอ)");
 
@@ -184,9 +204,14 @@ export function HoldView({ rows, bands, ...ctx }: Props) {
                         <span className="mt-1 block text-xs text-muted-foreground">ตั้งแต่ {formatThaiDate(r.holdSince)}</span>
                       </td>
                       <td className="px-5 py-3 text-sm whitespace-nowrap tabular-nums">{r.tatAtHold} วัน</td>
-                      <td className="max-w-72 px-5 py-3">
-                        <div className="text-sm text-foreground/85">{r.reason || "-"}</div>
-                        <div className="text-xs text-muted-foreground">{approval(r)}</div>
+                      <td className="max-w-80 px-5 py-3">
+                        <div className="flex items-start gap-3">
+                          <Evidence r={r} />
+                          <div className="min-w-0">
+                            <div className="text-sm text-foreground/85">{r.reason || "-"}</div>
+                            <div className="text-xs text-muted-foreground">{approval(r)}</div>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-5 py-3 text-sm">{r.taName || <span className="text-muted-foreground">ยังไม่มีเจ้าของ</span>}</td>
                       <td className="px-5 py-3 text-right whitespace-nowrap">
@@ -213,8 +238,13 @@ export function HoldView({ rows, bands, ...ctx }: Props) {
                     <div className="text-xs text-muted-foreground">
                       พักตั้งแต่ {formatThaiDate(r.holdSince)} · TAT ก่อนพัก {r.tatAtHold} วัน · TA {r.taName || "ยังไม่มีเจ้าของ"}
                     </div>
-                    {r.reason && <p className="text-sm text-foreground/85">{r.reason}</p>}
-                    <div className="text-xs text-muted-foreground">{approval(r)}</div>
+                    <div className="flex items-start gap-3">
+                      <Evidence r={r} />
+                      <div className="min-w-0 space-y-1">
+                        {r.reason && <p className="text-sm text-foreground/85">{r.reason}</p>}
+                        <div className="text-xs text-muted-foreground">{approval(r)}</div>
+                      </div>
+                    </div>
                     <Resume r={r} full />
                   </li>
                 ))}
@@ -239,6 +269,8 @@ export function HoldView({ rows, bands, ...ctx }: Props) {
           )}
         </DialogContent>
       </Dialog>
+
+      <EvidenceDialog photo={photo && { ...photo, href: photo.evidenceHref }} onClose={() => setPhoto(null)} />
     </div>
   );
 }

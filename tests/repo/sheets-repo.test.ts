@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { beforeEach, describe, expect, test } from "vitest";
 import { SheetsRepo, type SheetsValuesApi } from "@/lib/repo/sheets-repo";
 import { ConflictError, MissingColumnError, NotFoundError } from "@/lib/repo/types";
@@ -209,6 +210,65 @@ describe("SheetsRepo reads tabs asked for together in one request (Sheets allows
     await cachedRepo.invalidate("Users");
     await cachedRepo.list("Users");
     expect(asked).toEqual([["Users"], ["Users"]]);
+  });
+});
+
+describe("SheetsRepo keeps each render's reads to itself (one repo serves every request on the instance)", () => {
+  /** A prerender's read rejects once that prerender is done; a page request must never be handed it. */
+  // Like Next's own request storage: the scope follows the async context, microtasks included.
+  function scopedRepo() {
+    const asked: string[][] = [];
+    const store = new AsyncLocalStorage<object>();
+    const prerender = {};
+    const page = {};
+    const repo = new SheetsRepo({
+      api,
+      sheetId: "x",
+      requestScope: () => store.getStore() ?? {},
+      readCachedMany: async (tabs) => {
+        asked.push([...tabs]);
+        if (store.getStore() === prerender) throw Object.assign(new Error("prerender is complete"), { digest: "HANGING_PROMISE_REJECTION" });
+        return tabs.map((t) => api.tabs[t] ?? []);
+      },
+    });
+    const inPrerender = <T,>(fn: () => T) => store.run(prerender, fn);
+    const inPage = <T,>(fn: () => T) => store.run(page, fn);
+    return { repo, asked, inPrerender, inPage };
+  }
+
+  test("a page does not join a prerender's read that is still running", async () => {
+    const { repo, asked, inPrerender, inPage } = scopedRepo();
+    const prerendered = inPrerender(() => repo.list("Requisitions"));
+    await Promise.resolve();
+    await Promise.resolve();
+    const page = inPage(() => repo.list("Requisitions"));
+    await expect(prerendered).rejects.toThrow(/prerender is complete/);
+    expect((await page).map((r) => r.id)).toEqual(["REQ-3", "REQ-1", "REQ-2"]);
+    expect(asked).toEqual([["Requisitions"], ["Requisitions"]]);
+  });
+
+  test("a page asking in the same tick as a prerender is not put in its batch", async () => {
+    const { repo, inPrerender, inPage } = scopedRepo();
+    const prerendered = inPrerender(() => repo.list("Requisitions"));
+    const page = inPage(() => repo.list("Requisitions"));
+    await expect(prerendered).rejects.toThrow(/prerender is complete/);
+    expect(await page).toHaveLength(3);
+  });
+
+  test("outside a render (a new scope every call) reads asked for together still cost one request", async () => {
+    const asked: string[][] = [];
+    const repo = new SheetsRepo({
+      api,
+      sheetId: "x",
+      requestScope: () => ({}),
+      readCachedMany: async (tabs) => {
+        asked.push([...tabs]);
+        return tabs.map((t) => api.tabs[t] ?? []);
+      },
+    });
+    api.tabs.Users = [TABS.Users.columns.map((c) => c.key)];
+    await Promise.all([repo.list("Users"), repo.list("Requisitions")]);
+    expect(asked).toEqual([["Requisitions", "Users"]]);
   });
 });
 

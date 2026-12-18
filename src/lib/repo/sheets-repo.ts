@@ -45,6 +45,13 @@ export interface SheetsRepoOptions {
   readCachedMany?: (tabs: TabName[]) => Promise<unknown[][][]>;
   /** Cache invalidation hook; defaults to no-op. */
   invalidate?: (tab: TabName) => Promise<void>;
+  /**
+   * The same object for every call within one render, a new one outside a render (React `cache`). Reads are
+   * batched and shared only within one render: one repo serves every request on the instance, and a prerender's
+   * read rejects (HANGING_PROMISE_REJECTION) once that prerender is done, so a page request must never be handed
+   * it. Without it all reads share one batcher.
+   */
+  requestScope?: () => object;
 }
 
 type AnyRow = Record<string, unknown>;
@@ -142,22 +149,45 @@ class TabBatcher {
   }
 }
 
+interface Batchers {
+  fresh: TabBatcher;
+  cached: TabBatcher;
+}
+
 export class SheetsRepo implements Repo {
-  private readonly freshReads: TabBatcher;
-  private readonly cachedReads: TabBatcher;
+  /** Reads made outside any render (route handlers, Server Actions): no prerender can be among them. */
+  private readonly unscoped: Batchers;
+  private readonly perRender = new WeakMap<object, Batchers>();
 
   constructor(private readonly opts: SheetsRepoOptions) {
-    const direct = (tabs: TabName[]) => fetchTabsValues(opts.api, opts.sheetId, tabs);
-    this.freshReads = new TabBatcher(direct, false);
-    this.cachedReads = new TabBatcher(opts.readCachedMany ?? direct, true);
+    this.unscoped = this.makeBatchers();
+  }
+
+  private makeBatchers(): Batchers {
+    const direct = (tabs: TabName[]) => fetchTabsValues(this.opts.api, this.opts.sheetId, tabs);
+    return { fresh: new TabBatcher(direct, false), cached: new TabBatcher(this.opts.readCachedMany ?? direct, true) };
+  }
+
+  /** This render's batchers; a scope that changes from call to call means there is no render. */
+  private batchers(): Batchers {
+    const scope = this.opts.requestScope;
+    if (!scope) return this.unscoped;
+    const key = scope();
+    if (key !== scope()) return this.unscoped;
+    let batchers = this.perRender.get(key);
+    if (!batchers) {
+      batchers = this.makeBatchers();
+      this.perRender.set(key, batchers);
+    }
+    return batchers;
   }
 
   private fresh(tab: TabName): Promise<unknown[][]> {
-    return this.freshReads.load(tab);
+    return this.batchers().fresh.load(tab);
   }
 
   private cached(tab: TabName): Promise<unknown[][]> {
-    return this.opts.readCachedMany ? this.cachedReads.load(tab) : this.fresh(tab);
+    return this.opts.readCachedMany ? this.batchers().cached.load(tab) : this.fresh(tab);
   }
 
   private parse<T extends TabName>(tab: T, values: unknown[][]): RowOf<T>[] {
@@ -307,7 +337,10 @@ export class SheetsRepo implements Repo {
   }
 
   async invalidate(tab: TabName): Promise<void> {
-    this.cachedReads.forget(tab);
+    // The writer's own render (or action) must not join a read from before the write; other renders' reads
+    // were never shared with it.
+    this.batchers().cached.forget(tab);
+    this.unscoped.cached.forget(tab);
     await this.opts.invalidate?.(tab);
   }
 }

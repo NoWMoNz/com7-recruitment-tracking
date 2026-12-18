@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { sheetId, sheetsValuesApi } from "@/lib/sheets/client";
 import { TABS } from "@/lib/sheets/schema";
 import { fixtures } from "./fixtures";
@@ -9,8 +10,14 @@ import type { Repo } from "./types";
 
 const globalForRepo = globalThis as unknown as { __repo?: Repo; __repoSchema?: string };
 const REPO_METHODS: (keyof Repo)[] = ["list", "getFresh", "append", "update", "updateMany", "listNumbered", "updateAt", "removeAt", "remove", "invalidate"];
-/** The tabs' columns: a repo made under other columns parses rows by its old schema, so it is replaced. */
-const SCHEMA = JSON.stringify(Object.values(TABS).map((t) => t.columns.map((c) => `${c.key}:${c.type}`)));
+/**
+ * The tabs' columns: a repo made under other columns parses rows by its old schema, so it is replaced. The
+ * leading tag does the same for a repo that still shares reads between requests.
+ */
+const SCHEMA = JSON.stringify(["reads-per-render", ...Object.values(TABS).map((t) => t.columns.map((c) => `${c.key}:${c.type}`))]);
+
+/** One object per render (React `cache` is per request); a new one on each call outside a render. */
+const requestScope = cache((): object => ({}));
 
 /** DATA_SOURCE=sheets uses Google Sheets; anything else uses the in-memory demo data. */
 export function getRepo(): Repo {
@@ -27,6 +34,7 @@ export function getRepo(): Repo {
             sheetId: sheetId(),
             readCachedMany: readTabsCached,
             invalidate: invalidateTab,
+            requestScope,
           })
         : new MemoryRepo(fixtures);
   }

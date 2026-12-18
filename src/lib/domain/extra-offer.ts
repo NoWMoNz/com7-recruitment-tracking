@@ -1,14 +1,17 @@
 import { formatThaiDate, parseUserDate } from "./dates";
 import { backdateError, TITLES, type Plan } from "./offer";
-import { branchLabel, peopleOfBranch } from "./people";
+import { branchLabel, peopleOfBranch, taOf } from "./people";
 import { inScope, normalizeEmail } from "./permissions";
 import type { AppSettings } from "./settings";
-import { buOf, type Branch, type ExtraOffer, type LocalDate, type Position, type User } from "./types";
+import type { TrackingRow } from "./tracking";
+import { buOf, companyOf, type Branch, type ExtraOffer, type LocalDate, type Position, type Requisition, type User } from "./types";
 
 /*
  * Offer เพิ่ม: a shop takes someone over its quota. Like the tracking page, the shop and position are added first
- * (waiting for an Offer), and the person is filled in once offered. These rows live in their own tab and are read by
- * their own page only, so they never reach a quota, TAT, report or dashboard figure.
+ * (waiting for an Offer), and the person is filled in once offered; from the tracking page, a shop with no seat open
+ * takes both in one step. These rows live in their own tab and count toward no quota, TAT or dashboard figure. The
+ * people offered are listed in the tracking export, marked เกิน Quota, and the processor moves one onto a Vacancy that
+ * opens at their shop and position (someone resigns, say), so that seat is not left open.
  */
 
 export const MAX_NOTE = 300;
@@ -122,12 +125,33 @@ export function planExtraPerson(args: {
   channels: string[];
   now: Date;
 }): Plan<Partial<ExtraOffer>> {
-  const { current, input, viewer } = args;
+  const { current, viewer } = args;
   if (!current) return { ok: false, errors: { form: "ไม่พบรายการนี้แล้ว กรุณาโหลดใหม่" } };
   if (!canManageExtraOffer(viewer, current)) return { ok: false, errors: { form: "คุณไม่ได้เป็นผู้รับผิดชอบตำแหน่งนี้" } };
   const saved = isOffered(current) ? current : null;
   if (args.fill && saved) return { ok: false, errors: { form: "มีคนกรอก Offer ตำแหน่งนี้ไปแล้ว กรุณาปิดหน้าต่างแล้วโหลดใหม่" } };
 
+  const { errors, person } = readPerson(args.input, saved, args);
+  if (!person) return { ok: false, errors };
+  const patch: Partial<ExtraOffer> = {};
+  for (const k of Object.keys(person) as (keyof Person)[]) {
+    if (person[k] !== current[k]) (patch as Record<string, unknown>)[k] = person[k];
+  }
+  if (Object.keys(patch).length === 0) return { ok: false, errors: { form: "ไม่มีอะไรเปลี่ยน" } };
+  return { ok: true, value: { ...patch, updated_at: args.now.toISOString() } };
+}
+
+type Person = Pick<ExtraOffer, "title" | "first_name" | "last_name" | "phone" | "sourcing_channel" | "offer_date" | "planned_start_date">;
+
+/**
+ * Checks the person's fields. Against `saved` (the person already on the headcount) an unchanged offer date and channel
+ * go through as saved: they may be past the backdate window, or no longer active.
+ */
+function readPerson(
+  input: ExtraPersonInput,
+  saved: ExtraOffer | null,
+  ctx: { viewer: User; today: LocalDate; settings: AppSettings; channels: string[] },
+): { errors: Record<string, string>; person: Person | null } {
   const errors: Record<string, string> = {};
   const next = {
     title: input.title.trim(),
@@ -140,12 +164,12 @@ export function planExtraPerson(args: {
   if (!next.first_name) errors.firstName = "กรอกชื่อ";
   if (!next.last_name) errors.lastName = "กรอกนามสกุล";
   if (next.phone && !/^[0-9+\-\s]{9,15}$/.test(next.phone)) errors.phone = "เบอร์โทรไม่ถูกต้อง";
-  if (next.sourcing_channel !== saved?.sourcing_channel && !args.channels.includes(next.sourcing_channel)) errors.channel = "เลือก Sourcing Channel จากรายการ";
+  if (next.sourcing_channel !== saved?.sourcing_channel && !ctx.channels.includes(next.sourcing_channel)) errors.channel = "เลือก Sourcing Channel จากรายการ";
 
   const offerDate = parseUserDate(input.offerDate.trim());
   if (!offerDate) errors.offerDate = "กรุณาเลือกวันที่";
   else if (offerDate !== saved?.offer_date) {
-    const err = backdateError(offerDate, args.today, args.settings.backdateDays, viewer.role);
+    const err = backdateError(offerDate, ctx.today, ctx.settings.backdateDays, ctx.viewer.role);
     if (err) errors.offerDate = err;
   }
   let start: LocalDate | null = null;
@@ -154,15 +178,57 @@ export function planExtraPerson(args: {
     if (!start) errors.startDate = "วันที่ไม่ถูกต้อง";
     else if (offerDate && start < offerDate) errors.startDate = `ต้องไม่ก่อนวันที่ Offer (${formatThaiDate(offerDate)})`;
   }
-  if (Object.keys(errors).length || !offerDate) return { ok: false, errors };
+  if (Object.keys(errors).length || !offerDate) return { errors, person: null };
+  return { errors, person: { ...next, offer_date: offerDate, planned_start_date: start } };
+}
 
-  const full: Partial<ExtraOffer> = { ...next, offer_date: offerDate, planned_start_date: start };
-  const patch: Partial<ExtraOffer> = {};
-  for (const k of Object.keys(full) as (keyof ExtraOffer)[]) {
-    if (full[k] !== current[k]) (patch as Record<string, unknown>)[k] = full[k];
+/* ---------- In one step: shop, position and the person ---------- */
+
+export interface ExtraOfferInput extends ExtraPersonInput {
+  branchCode: string;
+  positionCode: string;
+  note: string;
+}
+
+/**
+ * An Offer at a shop with no seat open for it (เกิน Quota), from the tracking page: one headcount and its person in one
+ * go, asked for on the offer date. Refused while the shop still has that position open as a Vacancy: the Offer belongs
+ * on that seat.
+ */
+export function planExtraOffer(args: {
+  input: ExtraOfferInput;
+  viewer: User;
+  today: LocalDate;
+  settings: AppSettings;
+  /** Active sourcing channels. */
+  channels: string[];
+  branches: Branch[];
+  positions: Position[];
+  requisitions: Pick<Requisition, "branch_code" | "position_code" | "status">[];
+  newId: () => string;
+  now: Date;
+}): Plan<ExtraOffer> {
+  const { input, viewer } = args;
+  if (!canAddExtraOffer(viewer)) return { ok: false, errors: { form: "คุณไม่มีสิทธิ์เพิ่มตำแหน่ง" } };
+  const { errors, person } = readPerson(input, null, args);
+  const slot = planExtraSlots({
+    input: { branchCode: input.branchCode, positionCode: input.positionCode, count: "1", requestDate: person?.offer_date ?? "", note: input.note },
+    viewer,
+    today: args.today,
+    branches: args.branches,
+    positions: args.positions,
+    newId: args.newId,
+    now: args.now,
+  });
+  if (!slot.ok) Object.assign(errors, slot.errors);
+  else {
+    const { branch_code, position_code } = slot.value[0];
+    if (args.requisitions.some((r) => r.status === "Vacancy" && r.branch_code === branch_code && r.position_code === position_code)) {
+      errors.positionCode = "สาขานี้ยังมีตำแหน่งนี้ว่างอยู่ ให้กรอก Offer ที่ตำแหน่งว่างในหน้าติดตามการสรรหาแทน";
+    }
   }
-  if (Object.keys(patch).length === 0) return { ok: false, errors: { form: "ไม่มีอะไรเปลี่ยน" } };
-  return { ok: true, value: { ...patch, updated_at: args.now.toISOString() } };
+  if (Object.keys(errors).length || !slot.ok || !person) return { ok: false, errors };
+  return { ok: true, value: { ...slot.value[0], ...person } };
 }
 
 /** The person turned it down (or was entered by mistake): the headcount goes back to waiting for an Offer. */
@@ -270,4 +336,60 @@ export function filterExtraOfferRows(rows: ExtraOfferRow[], f: { q?: string; reg
       (!f.status || r.status === f.status) &&
       (!q || [r.branchCode, r.branchName, r.positionName, r.name, r.phone, r.taName, r.note].some((s) => s.toLowerCase().includes(q))),
   );
+}
+
+/** The Remark a person offered over the quota carries in the tracking export. */
+export const OVER_QUOTA = "เกิน Quota";
+
+/**
+ * The people offered over the quota as tracking rows (status Offer, flagged overQuota), for the tracking export. Waiting
+ * headcounts are left out: there is nobody on them yet. Scope and "mine" work as on the tracking page.
+ */
+export function extraOfferTrackingRows(
+  data: { extraOffers: ExtraOffer[]; branches: Branch[]; positions: Position[]; users: User[] },
+  viewer: User,
+  opts: { mineOnly: boolean },
+): TrackingRow[] {
+  const branchBy = new Map(data.branches.map((b) => [b.branch_code, b]));
+  const positionBy = new Map(data.positions.map((p) => [p.position_code, p]));
+  const nameBy = new Map(data.users.map((u) => [normalizeEmail(u.email), u.name]));
+  const me = normalizeEmail(viewer.email);
+  const rows: TrackingRow[] = [];
+  for (const eo of data.extraOffers) {
+    if (!eo.id || !eo.branch_code || !isOffered(eo)) continue;
+    if (opts.mineOnly && normalizeEmail(eo.ta_email) !== me) continue;
+    const b = branchBy.get(eo.branch_code);
+    if (!(b ? inScope(viewer, b) : viewer.scope.trim() === "")) continue;
+    rows.push({
+      id: eo.id,
+      region: b?.region || "ไม่ระบุ",
+      province: b?.province ?? "",
+      bu: buOf(b),
+      company: companyOf(b),
+      newStore: b?.new_store === true,
+      ...peopleOfBranch(b),
+      branchCode: eo.branch_code,
+      branchName: branchLabel(eo.branch_code, b),
+      positionName: positionBy.get(eo.position_code)?.position_name || eo.position_code,
+      requestDate: eo.request_date ?? eo.created_at.slice(0, 10),
+      status: "Offer",
+      upcoming: false,
+      tat: 0,
+      tatResult: "Meet",
+      agingBand: null,
+      taEmail: eo.ta_email,
+      ...taOf(b, eo.ta_email, (e) => nameBy.get(e)),
+      offerName: `${eo.title}${eo.first_name} ${eo.last_name}`.trim(),
+      offerDate: eo.offer_date,
+      offerChannel: eo.sourcing_channel,
+      offer: { title: eo.title, firstName: eo.first_name, lastName: eo.last_name, phone: "", channel: eo.sourcing_channel, startDate: eo.planned_start_date, editableUntil: "" },
+      startOverdue: false,
+      holdDays: 0,
+      slaDays: 0,
+      canEdit: false,
+      version: 0,
+      overQuota: true,
+    });
+  }
+  return rows;
 }

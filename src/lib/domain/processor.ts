@@ -8,6 +8,7 @@ import type {
   Approval,
   Branch,
   Employee,
+  ExtraOffer,
   ImportInitial,
   ImportNewEmployee,
   ImportRequisition,
@@ -63,6 +64,11 @@ export interface ProcessorInput {
   /** HR's Quota report: a seat short and not covered in the system becomes a Vacancy; open seats beyond it are cancelled. */
   quota: QuotaLine[];
   reviewQueue: ReviewItem[];
+  /**
+   * Offer เพิ่ม (people offered over a shop's quota): an offered one takes a Vacancy that opens at its shop and
+   * position, as that seat's Offer. Absent on a Sheet without the ExtraOffers tab.
+   */
+  extraOffers?: ExtraOffer[];
   imports: {
     initial: Numbered<ImportInitial>[];
     requisition: Numbered<ImportRequisition>[];
@@ -91,6 +97,8 @@ export interface ProcessorSummary {
   fromQuota: number;
   /** Open seats cancelled because HR's Quota no longer shows them short (not in `cancelled`). */
   cutByQuota: number;
+  /** Vacancies taken by a person offered over the quota (Offer เพิ่ม), who now holds that seat as its Offer. */
+  fromExtra: number;
   skipped: Skipped[];
 }
 
@@ -99,6 +107,8 @@ export interface ProcessorPlan {
   reqUpdate: { id: string; patch: Partial<Requisition>; expectedVersion: number }[];
   offerAppend: Offer[];
   offerRemove: string[];
+  /** Offer เพิ่ม rows moved onto a Vacancy: removed from ExtraOffers. */
+  extraOfferRemove: string[];
   newHireAppend: NewHire[];
   approvalUpdate: { id: string; patch: Partial<Approval> }[];
   logAppend: StatusLogEntry[];
@@ -107,6 +117,8 @@ export interface ProcessorPlan {
   summary: ProcessorSummary;
 }
 
+/** ref_id prefix of the log line that moved an Offer เพิ่ม row onto a Vacancy. */
+export const EXTRA_PREFIX = "EXTRA:";
 const OPEN: Status[] = ["Vacancy", "PendingCancel", "PendingHold", "Hold"];
 const REQUISITION_SOURCES = ["NewStore", "Project", "Additional"];
 const TITLE_PREFIX = /^(นางสาว|น\.ส\.|นาง|นาย|ด\.ช\.|ด\.ญ\.|mrs\.?|mr\.?|ms\.?|miss)\s*/i;
@@ -145,12 +157,13 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
     reqUpdate: [],
     offerAppend: [],
     offerRemove: [],
+    extraOfferRemove: [],
     newHireAppend: [],
     approvalUpdate: [],
     logAppend: [],
     reviewAppend: [],
     importMarks: { Import_Initial: [], Import_Requisition: [], Import_Resign: [], Import_Transfer: [], Import_NewEmployee: [] },
-    summary: { created: 0, transferred: 0, cancelled: 0, hired: 0, review: 0, waiting: 0, fromQuota: 0, cutByQuota: 0, skipped: [] },
+    summary: { created: 0, transferred: 0, cancelled: 0, hired: 0, review: 0, waiting: 0, fromQuota: 0, cutByQuota: 0, fromExtra: 0, skipped: [] },
   };
   const s = plan.summary;
 
@@ -343,7 +356,45 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
     }
   }
 
-  // 6. New employees: match each to exactly one open Offer by name + branch + position.
+  // 6. Offer เพิ่ม: a person offered over a shop's quota takes a Vacancy that opens at that shop and position (someone
+  //    resigned, transferred out, ...), so the seat is not left open: the oldest Vacancy gets the earliest offered
+  //    person, as its Offer, and the row leaves ExtraOffers. Before the hire steps, so a person HR has already given an
+  //    ID is hired on this run. The log's ref_id (EXTRA:<id>) keeps a row from being used twice.
+  const extraUsed = new Set(input.log.filter((e) => String(e.ref_id ?? "").startsWith(EXTRA_PREFIX)).map((e) => String(e.ref_id).slice(EXTRA_PREFIX.length)));
+  const extras = (input.extraOffers ?? [])
+    .filter((x) => x.id && x.first_name.trim() && x.offer_date && !extraUsed.has(x.id))
+    .sort((a, b) => a.offer_date!.localeCompare(b.offer_date!) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  for (const x of extras) {
+    const seat = [...reqs.values()]
+      .filter((r) => r.status === "Vacancy" && r.branch_code === x.branch_code && r.position_code === x.position_code)
+      .sort((a, b) => a.request_date.localeCompare(b.request_date) || a.id.localeCompare(b.id))[0];
+    if (!seat) continue;
+    // A seat that opens after the person was offered takes them from the day it opens.
+    const since = x.offer_date! > seat.request_date ? x.offer_date! : seat.request_date;
+    const offer: Offer = {
+      id: newId("OFF"),
+      req_id: seat.id,
+      title: x.title.trim(),
+      first_name: x.first_name.trim(),
+      last_name: x.last_name.trim(),
+      phone: x.phone.trim(),
+      offer_date: x.offer_date!,
+      sourcing_channel: x.sourcing_channel.trim(),
+      tat_at_offer: computeTat({ requestDate: seat.request_date, endDate: x.offer_date!, holdDays: 0 }),
+      ta_email: x.ta_email,
+      created_by: x.created_by,
+      created_at: at,
+      planned_start_date: x.planned_start_date,
+    };
+    plan.offerAppend.push(offer);
+    offers.set(offer.id, offer);
+    plan.extraOfferRemove.push(x.id);
+    patchReq(seat.id, { status: "Offer", status_date: since, offer_id: offer.id });
+    addLog({ req_id: seat.id, from_status: "Vacancy", to_status: "Offer", effective_date: since, note: `ใช้คนที่ Offer เกิน Quota: ${offer.title}${offer.first_name} ${offer.last_name}`, ref_id: `${EXTRA_PREFIX}${x.id}` });
+    s.fromExtra++;
+  }
+
+  // 7. New employees: match each to exactly one open Offer by name + branch + position.
   for (const { rowNumber, row } of pending(input.imports.newEmployee)) {
     const err = checkPlace(row.branch_code, row.position_code) ?? (!row.employee_id.trim() ? "ไม่มีรหัสพนักงาน" : null) ?? (!row.first_name.trim() || !row.last_name.trim() ? "ไม่มีชื่อหรือนามสกุล" : null);
     if (err) {
@@ -369,7 +420,7 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
     }
   }
 
-  // 7. HR's employee list: an open Offer whose person HR has already given an ID (same name, same branch, not
+  // 8. HR's employee list: an open Offer whose person HR has already given an ID (same name, same branch, not
   //    resigned, not hired before) is hired with that ID, without waiting for a row in Import_NewEmployee.
   //    Name + branch must point to one person; the position name only breaks a tie. No match: the Offer waits.
   const staff = new Map<string, Employee[]>();
@@ -389,7 +440,7 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
     applyHire(hireFromOffer({ offer: o, req: r, employee: { employee_id: e.employee_id, start_date: startDate }, today, settings, log: input.log, positions }));
   }
 
-  // 8. HR's Quota, as edited in the Quota tab: open a Vacancy for every seat it shows short that the system does
+  // 9. HR's Quota, as edited in the Quota tab: open a Vacancy for every seat it shows short that the system does
   //    not cover yet, and cancel open seats (Hold, then the newest Vacancy) it no longer shows short. Last, so it
   //    sees this run's hires, transfers and closures. Offers and pending approvals are never cancelled.
   const cutByQuota = new Set(input.log.filter((e) => e.to_status === "Cancel" && String(e.ref_id ?? "").startsWith(QUOTA_CUT_PREFIX)).map((e) => e.req_id));

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, RotateCcw, Search, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, RotateCcw, Search, Sparkles, UserPlus } from "lucide-react";
 import { BAND_CLASS, BAND_LABEL, OfferResultText, TatBadge } from "@/components/aging-badge";
 import { ExportLink } from "@/components/export-link";
 import { hasPeople, PeopleFilters } from "@/components/people-filters";
@@ -14,6 +14,7 @@ import { peopleOptions, type BranchHead, type PeopleFilter } from "@/lib/domain/
 import type { AgingBand } from "@/lib/domain/tat";
 import { filterTrackingRows, type TrackingRow, type TrackingStatusFilter as StatusFilter } from "@/lib/domain/tracking";
 import { cn } from "@/lib/utils";
+import { OverQuotaDialog, type OverQuotaContext } from "../extra-offers/extra-offer-dialog";
 import { BranchTaDialog, type BranchTaTarget } from "./branch-ta-dialog";
 import { RequisitionDialog, type DialogTarget, type EditContext } from "./requisition-dialogs";
 
@@ -25,6 +26,8 @@ interface Props {
   mineOnly: boolean;
   canFilterMine: boolean;
   editContext: EditContext;
+  /** Offer เกิน Quota where a search finds no open seat; null when the viewer may not add one. */
+  overQuota?: OverQuotaContext | null;
   /** Aging band preselected from the URL (links from the dashboard). */
   initialBand?: AgingBand | null;
   /** Search text preset from the URL (links from the dashboard). */
@@ -148,9 +151,20 @@ function StatusCell({ row, onOpen, isAdmin }: { row: TrackingRow; onOpen: (t: Di
   );
 }
 
-export function TrackingView({ rows, branches, mineOnly, canFilterMine, editContext, initialBand = null, initialQ = "", initialBu = "", initialNewStore = false }: Props) {
+/** The shop a search points at: its code typed in full, or the one shop whose name or code holds the text; else "". */
+function searchedBranch(q: string, options: OverQuotaContext["branches"]): string {
+  const t = q.trim().toLowerCase();
+  if (!t) return "";
+  const exact = options.find((o) => o.value.toLowerCase() === t);
+  if (exact) return exact.value;
+  const found = options.filter((o) => o.value.toLowerCase().includes(t) || o.label.toLowerCase().includes(t));
+  return found.length === 1 ? found[0].value : "";
+}
+
+export function TrackingView({ rows, branches, mineOnly, canFilterMine, editContext, overQuota = null, initialBand = null, initialQ = "", initialBu = "", initialNewStore = false }: Props) {
   const [target, setTarget] = useState<DialogTarget>(null);
   const [taTarget, setTaTarget] = useState<BranchTaTarget | null>(null);
+  const [overQuotaOpen, setOverQuotaOpen] = useState(false);
   const [region, setRegion] = useState("");
   const [bu, setBu] = useState(initialBu);
   const [status, setStatus] = useState<StatusFilter>("");
@@ -325,7 +339,24 @@ export function TrackingView({ rows, branches, mineOnly, canFilterMine, editCont
       </div>
 
       {groups.length === 0 && (
-        <p className="rounded-3xl bg-muted/60 py-12 text-center text-muted-foreground">{rows.length === 0 ? "ยังไม่มีตำแหน่งที่กำลังสรรหา" : "ไม่มีตำแหน่งที่ตรงกับเงื่อนไข ลองกด “ล้างตัวกรอง”"}</p>
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-4 rounded-3xl bg-muted/60 px-6 py-12 text-center text-muted-foreground sm:justify-between">
+          <p className="sm:flex-1">{rows.length === 0 ? "ยังไม่มีตำแหน่งที่กำลังสรรหา" : "ไม่มีตำแหน่งที่ตรงกับเงื่อนไข ลองกด “ล้างตัวกรอง”"}</p>
+          {overQuota && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setOverQuotaOpen(true)}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink-chip px-5 text-sm font-medium text-white outline-none hover:bg-ink-chip/85 focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <UserPlus className="size-4" aria-hidden />
+                Offer เกิน Quota
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {overQuota && (
+        <OverQuotaDialog open={overQuotaOpen} onOpenChange={setOverQuotaOpen} ctx={overQuota} initialBranch={overQuotaOpen ? searchedBranch(q, overQuota.branches) : ""} />
       )}
 
       {groups.map((g) => {

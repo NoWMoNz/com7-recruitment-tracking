@@ -41,6 +41,19 @@ describe("page exports", () => {
     expect(s.row(5).slice(10)).toEqual([40, "Not Meet", "Hired", "นายสมชาย ใจดี", "20/10/2026", "01/11/2026", "JobThai", "New Store"]);
   });
 
+  test("tracking: a person offered over the quota is an Offer line with no TAT, Remark เกิน Quota", async () => {
+    const over: TrackingRow = {
+      id: "XO1", region: "ภาคกลาง", province: "กรุงเทพฯ", bu: "Apple", company: "Com7", newStore: true, am: "ก", rm: "R", branchCode: "70110", branchName: "ลาดพร้าว", positionName: "Sales",
+      requestDate: "2026-11-12", status: "Offer", upcoming: false, tat: 0, tatResult: "Meet", agingBand: null, taEmail: "mind@example.com", ta: "mind@example.com", taName: "มายด์",
+      offerName: "นางสาววรรณา มีสุข", offerDate: "2026-11-12", offerChannel: "Walk-in",
+      offer: { title: "นางสาว", firstName: "วรรณา", lastName: "มีสุข", phone: "", channel: "Walk-in", startDate: "2026-12-01", editableUntil: "" },
+      startOverdue: false, holdDays: 0, slaDays: 0, canEdit: false, version: 0, overQuota: true,
+    };
+    const [s] = await sheets((await buildTrackingWorkbook([over])).buffer);
+    expect(s.row(1)).toEqual(["ติดตามการสรรหา 1 ตำแหน่ง (เกิน Quota 1)"]);
+    expect(s.row(3)).toEqual(["70110", "ลาดพร้าว", "Apple", "ภาคกลาง", "กรุงเทพฯ", "ก", "R", "มายด์", "Sales", "12/11/2026", "-", "-", "Offer", "นางสาววรรณา มีสุข", "12/11/2026", "01/12/2026", "Walk-in", "New Store, เกิน Quota"]);
+  });
+
   test("hold: shop, AM / RM / TA, since when, days held, TAT before the hold and the reason", async () => {
     const hold: HoldRow = { ...place, holdSince: "2026-11-01", daysHeld: 16, tatAtHold: 30, reason: "ปรับปรุงร้าน", approvedBy: "จู", approvedAt: "2026-11-01", evidenceRef: "", canEdit: true };
     const [s] = await sheets((await buildHoldWorkbook([hold])).buffer);

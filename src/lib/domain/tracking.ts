@@ -69,6 +69,8 @@ export interface TrackingRow {
   slaDays: number;
   canEdit: boolean;
   version: number;
+  /** A person offered over the shop's quota (Offer เพิ่ม), with no requisition behind it; listed in the export only. */
+  overQuota?: boolean;
 }
 
 const UNKNOWN_REGION = "ไม่ระบุ";
@@ -190,6 +192,11 @@ export function buildTrackingRows(
     });
   }
 
+  return sortTrackingRows(rows);
+}
+
+/** By region, shop, position, then the oldest request: the tracking page's order. */
+export function sortTrackingRows(rows: TrackingRow[]): TrackingRow[] {
   return rows.sort(
     (a, b) =>
       a.region.localeCompare(b.region, "th") ||

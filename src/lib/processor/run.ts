@@ -20,10 +20,10 @@ const newId = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8).toUpperC
 export type RunSummary = ProcessorSummary & { /** Month closed into MonthlySnapshots by this run, if any. */ closedMonth: string | null };
 
 export async function runProcessor(actor: string, repo: Repo = getRepo()): Promise<RunSummary> {
-  for (const tab of ["Requisitions", "Offers", "StatusLog", "Approvals", "NewHires", "ReviewQueue", "Branches", "Employees", "Quota"] as const) {
+  for (const tab of ["Requisitions", "Offers", "StatusLog", "Approvals", "NewHires", "ReviewQueue", "Branches", "Employees", "Quota", "ExtraOffers"] as const) {
     await repo.invalidate(tab);
   }
-  const [requisitions, offers, log, approvals, branches, positions, assignments, channels, newHires, employees, quota, reviewQueue, settingRows, initial, requisition, resign, transfer, newEmployee] =
+  const [requisitions, offers, log, approvals, branches, positions, assignments, channels, newHires, employees, quota, reviewQueue, settingRows, extraOffers, initial, requisition, resign, transfer, newEmployee] =
     await Promise.all([
       repo.list("Requisitions"),
       repo.list("Offers"),
@@ -38,6 +38,8 @@ export async function runProcessor(actor: string, repo: Repo = getRepo()): Promi
       repo.list("Quota"),
       repo.list("ReviewQueue"),
       repo.list("Settings"),
+      // A Sheet set up before Offer เพิ่ม existed has no ExtraOffers tab: nothing to move onto a Vacancy then.
+      repo.list("ExtraOffers").catch(() => []),
       repo.listNumbered("Import_Initial"),
       repo.listNumbered("Import_Requisition"),
       repo.listNumbered("Import_Resign"),
@@ -64,6 +66,7 @@ export async function runProcessor(actor: string, repo: Repo = getRepo()): Promi
     employees,
     quota,
     reviewQueue,
+    extraOffers,
     imports: { initial, requisition, resign, transfer, newEmployee },
     newId,
   });
@@ -71,6 +74,8 @@ export async function runProcessor(actor: string, repo: Repo = getRepo()): Promi
   await repo.updateMany("Requisitions", plan.reqUpdate);
   if (plan.reqAppend.length) await repo.append("Requisitions", plan.reqAppend);
   if (plan.offerAppend.length) await repo.append("Offers", plan.offerAppend);
+  // Right after the Offers they became, so a row is not left behind to take a second seat.
+  for (const id of plan.extraOfferRemove) await repo.remove("ExtraOffers", id);
   if (plan.newHireAppend.length) await repo.append("NewHires", plan.newHireAppend);
   for (const id of plan.offerRemove) await repo.remove("Offers", id);
   await repo.updateMany("Approvals", plan.approvalUpdate);

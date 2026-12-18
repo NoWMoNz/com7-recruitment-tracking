@@ -3,8 +3,9 @@ import { getSessionUser } from "@/lib/auth/session-user";
 import { todayBangkok } from "@/lib/domain/dates";
 import { taNameChoices } from "@/lib/domain/branch-ta";
 import { assignableUsers } from "@/lib/domain/master";
+import { canAddExtraOffer, extraOfferBranches } from "@/lib/domain/extra-offer";
 import { earliestDate } from "@/lib/domain/offer";
-import { branchHeads } from "@/lib/domain/people";
+import { branchHeads, branchLabel } from "@/lib/domain/people";
 import { normalizeEmail } from "@/lib/domain/permissions";
 import { parseSettings } from "@/lib/domain/settings";
 import { buildTrackingRows } from "@/lib/domain/tracking";
@@ -54,6 +55,20 @@ async function TrackingContent({ searchParams }: { searchParams: Promise<{ mine?
     assignable: assignableUsers(users).map((x) => ({ value: normalizeEmail(x.email), label: x.name })),
   };
 
+  // Offer เกิน Quota, offered where a search finds no open seat: the shops the viewer may add for, and the positions.
+  const overQuota = canAddExtraOffer(user)
+    ? {
+        today,
+        minDate: editContext.minDate,
+        backdateDays: settings.backdateDays,
+        channels: editContext.channels,
+        branches: extraOfferBranches(branches, user)
+          .map((b) => ({ value: b.branch_code, label: branchLabel(b.branch_code, b), hint: [b.branch_code, b.region].filter(Boolean).join(" · ") }))
+          .sort((a, b) => a.label.localeCompare(b.label, "th")),
+        positions: positions.filter((p) => p.position_code.trim()).map((p) => ({ value: p.position_code, label: p.position_name || p.position_code })),
+      }
+    : null;
+
   const initialBand = BAND_VALUES.find((b) => b === params.band) ?? null;
 
   const initialQ = (params.q ?? "").slice(0, 80);
@@ -70,6 +85,7 @@ async function TrackingContent({ searchParams }: { searchParams: Promise<{ mine?
       mineOnly={mineOnly}
       canFilterMine={canFilterMine}
       editContext={editContext}
+      overQuota={overQuota}
       initialBand={initialBand}
       initialQ={initialQ}
       initialBu={initialBu}

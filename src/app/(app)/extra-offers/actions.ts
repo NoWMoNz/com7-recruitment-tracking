@@ -4,9 +4,11 @@ import { getSessionUser } from "@/lib/auth/session-user";
 import { todayBangkok } from "@/lib/domain/dates";
 import {
   canManageExtraOffer,
+  planExtraOffer,
   planExtraPerson,
   planExtraPersonClear,
   planExtraSlots,
+  type ExtraOfferInput,
   type ExtraPersonInput,
   type ExtraSlotInput,
 } from "@/lib/domain/extra-offer";
@@ -28,6 +30,42 @@ export async function addExtraSlots(input: ExtraSlotInput): Promise<ActionResult
     const plan = planExtraSlots({ input, viewer, today: todayBangkok(), branches, positions, newId: () => newId("XOF"), now: new Date() });
     if (!plan.ok) return plan;
     await repo.append("ExtraOffers", plan.value);
+  } catch (e) {
+    return writeError(e);
+  }
+  return { ok: true };
+}
+
+/**
+ * From the tracking page: an Offer at a shop with no seat open for it (เกิน Quota), the shop, position and person in
+ * one go. Touches no requisition, quota or log.
+ */
+export async function addExtraOffer(input: ExtraOfferInput): Promise<ActionResult> {
+  const viewer = await getSessionUser();
+  const repo = getRepo();
+  try {
+    await repo.requireColumns("ExtraOffers", COLUMNS);
+    const [branches, positions, requisitions, settingRows, channelRows] = await Promise.all([
+      repo.list("Branches"),
+      repo.list("Positions"),
+      repo.list("Requisitions"),
+      repo.list("Settings"),
+      repo.list("SourcingChannels"),
+    ]);
+    const plan = planExtraOffer({
+      input,
+      viewer,
+      today: todayBangkok(),
+      settings: parseSettings(settingRows),
+      channels: channelRows.filter((c) => c.active).map((c) => c.channel),
+      branches,
+      positions,
+      requisitions,
+      newId: () => newId("XOF"),
+      now: new Date(),
+    });
+    if (!plan.ok) return plan;
+    await repo.append("ExtraOffers", [plan.value]);
   } catch (e) {
     return writeError(e);
   }

@@ -8,16 +8,16 @@ import { ExportLink } from "@/components/export-link";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
 import { formatThaiDate } from "@/lib/domain/dates";
 import { filterExtraOfferRows, MAX_HEADCOUNT, MAX_NOTE, type ExtraOfferRow, type ExtraOfferStatus } from "@/lib/domain/extra-offer";
-import { TITLES } from "@/lib/domain/offer";
 import type { LocalDate } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
 import { Field, FIELD, FormError, useSubmit } from "../form-bits";
 import { NewStoreMark } from "../tracking/tracking-view";
 import { addExtraSlots, clearExtraPerson, removeExtraOffer, saveExtraPerson } from "./actions";
+import { PersonFields, type PersonValues } from "./person-fields";
 
 export interface ExtraOfferContext {
   today: LocalDate;
@@ -140,13 +140,15 @@ function PersonForm({ row, ctx, onDone, onTurndown }: { row: ExtraOfferRow; ctx:
   const uid = useId();
   const id = (k: string) => `${uid}-${k}`;
   const fill = row.status === "waiting";
-  const [title, setTitle] = useState(row.title);
-  const [firstName, setFirstName] = useState(row.firstName);
-  const [lastName, setLastName] = useState(row.lastName);
-  const [phone, setPhone] = useState(row.phone);
-  const [offerDate, setOfferDate] = useState(row.offerDate ?? ctx.today);
-  const [channel, setChannel] = useState(row.channel);
-  const [startDate, setStartDate] = useState(row.startDate ?? "");
+  const [person, setPerson] = useState<PersonValues>({
+    title: row.title,
+    firstName: row.firstName,
+    lastName: row.lastName,
+    phone: row.phone,
+    offerDate: row.offerDate ?? ctx.today,
+    channel: row.channel,
+    startDate: row.startDate ?? "",
+  });
   const { pending, errors, run, clear } = useSubmit(onDone);
   // A saved channel stays pickable even if no longer active; so does a saved offer date older than the backdate window.
   const channels = !row.channel || ctx.channels.includes(row.channel) ? ctx.channels : [row.channel, ...ctx.channels];
@@ -157,41 +159,21 @@ function PersonForm({ row, ctx, onDone, onTurndown }: { row: ExtraOfferRow; ctx:
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => saveExtraPerson(row.id, fill, { title, firstName, lastName, phone, offerDate, channel, startDate }), fill ? `บันทึก Offer ${row.positionName} แล้ว` : "บันทึกการแก้ไขแล้ว");
+        run(() => saveExtraPerson(row.id, fill, person), fill ? `บันทึก Offer ${row.positionName} แล้ว` : "บันทึกการแก้ไขแล้ว");
       }}
     >
       <RowSummary row={row} />
       <FormError message={errors.form} />
-
-      <div className="grid grid-cols-[8rem_1fr] gap-3">
-        <Field id={id("title")} label="คำนำหน้า" error={errors.title}>
-          <Dropdown id={id("title")} value={title} onChange={(v) => (setTitle(v), clear("title"))} options={TITLES.map((t) => ({ value: t, label: t }))} placeholder="เลือก" invalid={Boolean(errors.title)} />
-        </Field>
-        <Field id={id("first")} label="ชื่อ" error={errors.firstName}>
-          <input id={id("first")} value={firstName} onChange={(e) => (setFirstName(e.target.value), clear("firstName"))} className={FIELD} required autoComplete="off" aria-invalid={Boolean(errors.firstName) || undefined} />
-        </Field>
-      </div>
-      <Field id={id("last")} label="นามสกุล" error={errors.lastName}>
-        <input id={id("last")} value={lastName} onChange={(e) => (setLastName(e.target.value), clear("lastName"))} className={FIELD} required autoComplete="off" aria-invalid={Boolean(errors.lastName) || undefined} />
-      </Field>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field id={id("date")} label="วันที่ Offer" error={errors.offerDate} hint={ctx.minDate ? `ย้อนหลังได้ไม่เกิน ${ctx.backdateDays} วัน` : "ผู้ดูแลระบบย้อนหลังได้ไม่จำกัด"}>
-          <DatePicker id={id("date")} value={offerDate} min={minDate} max={ctx.today} onChange={(v) => (setOfferDate(v), clear("offerDate"))} invalid={Boolean(errors.offerDate)} />
-        </Field>
-        <Field id={id("channel")} label="Sourcing Channel" error={errors.channel}>
-          <Dropdown id={id("channel")} value={channel} onChange={(v) => (setChannel(v), clear("channel"))} options={channels.map((c) => ({ value: c, label: c }))} placeholder="เลือก Sourcing Channel" searchable searchPlaceholder="พิมพ์เพื่อค้นหา…" invalid={Boolean(errors.channel)} />
-        </Field>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field id={id("start")} label="วันเริ่มงาน (ไม่บังคับ)" error={errors.startDate}>
-          <DatePicker id={id("start")} value={startDate} min={offerDate || undefined} clearable onChange={(v) => (setStartDate(v), clear("startDate"))} invalid={Boolean(errors.startDate)} />
-        </Field>
-        <Field id={id("phone")} label="เบอร์โทร (ไม่บังคับ)" error={errors.phone}>
-          <input id={id("phone")} type="tel" inputMode="tel" value={phone} onChange={(e) => (setPhone(e.target.value), clear("phone"))} className={FIELD} autoComplete="off" aria-invalid={Boolean(errors.phone) || undefined} />
-        </Field>
-      </div>
+      <PersonFields
+        id={id}
+        value={person}
+        onChange={(k, v) => (setPerson((p) => ({ ...p, [k]: v })), clear(k))}
+        errors={errors}
+        today={ctx.today}
+        minDate={minDate}
+        backdateDays={ctx.backdateDays}
+        channels={channels}
+      />
 
       <DialogFooter className="gap-2">
         {!fill && (
@@ -322,9 +304,6 @@ export function ExtraOffersView({ rows, ctx, missingTab }: { rows: ExtraOfferRow
             {groups.length > 0 && <> ใน {groups.length} สาขา</>}
             <span aria-hidden> · </span>Offer แล้ว <b className="font-medium text-foreground">{offered}</b>
             <span aria-hidden> · </span>รอ Offer <b className="font-medium text-foreground">{shown.length - offered}</b>
-          </p>
-          <p className="mt-0.5 max-w-2xl text-xs text-muted-foreground">
-            ร้านที่ต้องการรับคนเพิ่มเกินโควต้า เพิ่มร้านและตำแหน่งก่อน แล้วค่อยกรอก Offer · ไม่นับรวมในโควต้า กำลังพล TAT Report หรือ Dashboard
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -496,12 +475,11 @@ export function ExtraOffersView({ rows, ctx, missingTab }: { rows: ExtraOfferRow
       })}
 
       <Dialog open={target !== null} onOpenChange={(o) => !o && setTarget(null)}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl p-6 [&::-webkit-scrollbar-track]:my-5 sm:max-w-lg">
+        <DialogContent aria-describedby={undefined} className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl p-6 [&::-webkit-scrollbar-track]:my-5 sm:max-w-lg">
           {target?.mode === "slots" && (
             <>
               <DialogHeader>
                 <DialogTitle className="font-heading text-xl font-medium">เพิ่มตำแหน่ง (นอกโควต้า)</DialogTitle>
-                <DialogDescription>เลือกร้านและตำแหน่งที่ร้านต้องการรับเพิ่ม ตำแหน่งจะขึ้นเป็น “รอ Offer” แล้วค่อยกรอกชื่อเมื่อได้คน</DialogDescription>
               </DialogHeader>
               <SlotForm ctx={ctx} onDone={() => setTarget(null)} />
             </>
@@ -512,7 +490,6 @@ export function ExtraOffersView({ rows, ctx, missingTab }: { rows: ExtraOfferRow
                 <DialogTitle className="font-heading text-xl font-medium">
                   {target.row.status === "waiting" ? "กรอก Offer" : "ข้อมูล Offer"} · {target.row.positionName}
                 </DialogTitle>
-                <DialogDescription>Offer นอกโควต้า ไม่นับรวมในโควต้า ตำแหน่งว่าง หรือ Dashboard</DialogDescription>
               </DialogHeader>
               <PersonForm key={target.row.id} row={target.row} ctx={ctx} onDone={() => setTarget(null)} onTurndown={() => setConfirm({ kind: "turndown", row: target.row })} />
             </>

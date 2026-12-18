@@ -6,7 +6,7 @@ import { periodText, wholeMonth, type GroupStat } from "@/lib/domain/report";
 import { UNCOUNTED_POSITIONS } from "@/lib/domain/counted-positions";
 import { MANPOWER_STATUS_LABEL, OPEN_MATCH_LABEL, UNCOUNTED_LABEL, type ManpowerRow } from "@/lib/domain/manpower";
 import { RESIGN_STATE_LABEL, type ResignRow } from "@/lib/domain/resign";
-import type { ExtraOfferRow } from "@/lib/domain/extra-offer";
+import { OVER_QUOTA, type ExtraOfferRow } from "@/lib/domain/extra-offer";
 import type { HiredRow } from "@/lib/domain/hired";
 import type { MasterEntity } from "@/lib/domain/master";
 import type { ApprovalRow, HoldRow } from "@/lib/domain/queues";
@@ -155,23 +155,29 @@ async function oneSheet(t: Table, filename: string): Built {
   return { buffer: (await wb.xlsx.writeBuffer()) as ArrayBuffer, filename };
 }
 
-/** The tracking page (its filters applied by the caller), plus the positions already Hired; Remark marks a new store. */
+/**
+ * The tracking page (its filters applied by the caller), plus the positions already Hired and the people offered over a
+ * shop's quota; Remark marks a new store and เกิน Quota. An over-quota line has no TAT: it fills no requisition.
+ */
 export function buildTrackingWorkbook(rows: TrackingRow[]): Built {
   const hired = rows.filter((r) => r.status === "Hired").length;
+  const over = rows.filter((r) => r.overQuota).length;
   return oneSheet(
     {
       sheet: "ติดตามการสรรหา",
-      title: `ติดตามการสรรหา ${rows.length} ตำแหน่ง${hired ? ` (Hired ${hired})` : ""}`,
+      title: `ติดตามการสรรหา ${rows.length} ตำแหน่ง${hired ? ` (Hired ${hired})` : ""}${over ? ` (${OVER_QUOTA} ${over})` : ""}`,
       columns: [
         { header: "รหัสสาขา", width: 10 }, { header: "สาขา", width: 34 }, { header: "BU", width: 12 }, { header: "ภาค", width: 18 }, { header: "จังหวัด", width: 16 },
         { header: "AM", width: 16 }, { header: "RM", width: 16 }, { header: "TA", width: 16 }, { header: "ตำแหน่ง", width: 24 }, { header: "วันที่แจ้งสรรหา", width: 14 },
         { header: "TAT (วัน)", width: 10 }, { header: "Result", width: 10 }, { header: "สถานะ", width: 16 }, { header: "ชื่อพนักงาน", width: 24 },
-        { header: "วันที่ Offer", width: 12 }, { header: "วันเริ่มงาน", width: 12 }, { header: "Sourcing Channel", width: 16 }, { header: "Remark", width: 12 },
+        { header: "วันที่ Offer", width: 12 }, { header: "วันเริ่มงาน", width: 12 }, { header: "Sourcing Channel", width: 16 }, { header: "Remark", width: 20 },
       ],
       rows: rows.map((r) => [
         r.branchCode, r.branchName, r.bu, r.region, r.province || "-", r.am || "-", r.rm || "-", r.taName || "-", r.positionName, formatThaiDate(r.requestDate),
-        r.tat, r.offerDate || r.status === "Hired" ? (r.tatResult === "Meet" ? "Meet" : "Not Meet") : "-", r.status === "Hired" ? "Hired" : EXPORT_STATUS_LABEL[r.status],
-        r.offerName ?? "-", formatThaiDate(r.offerDate), formatThaiDate(r.offer?.startDate ?? null), r.offerChannel || "-", r.newStore ? "New Store" : "",
+        r.overQuota ? "-" : r.tat, r.overQuota ? "-" : r.offerDate || r.status === "Hired" ? (r.tatResult === "Meet" ? "Meet" : "Not Meet") : "-",
+        r.status === "Hired" ? "Hired" : EXPORT_STATUS_LABEL[r.status],
+        r.offerName ?? "-", formatThaiDate(r.offerDate), formatThaiDate(r.offer?.startDate ?? null), r.offerChannel || "-",
+        [r.newStore && "New Store", r.overQuota && OVER_QUOTA].filter(Boolean).join(", "),
       ]),
     },
     "recruitment-tracking.xlsx",

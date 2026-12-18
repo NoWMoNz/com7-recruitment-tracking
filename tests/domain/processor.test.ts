@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { assignTa, personKey, planProcessing, type ProcessorInput, type ProcessorPlan } from "@/lib/domain/processor";
 import { parseSettings } from "@/lib/domain/settings";
-import type { Approval, Employee, ImportNewEmployee, ImportResign, ImportTransfer, QuotaLine } from "@/lib/domain/types";
+import type { Approval, Employee, ExtraOffer, ImportNewEmployee, ImportResign, ImportTransfer, QuotaLine } from "@/lib/domain/types";
 import { branch, offer, positions, req } from "./helpers";
 
 const today = "2026-11-17";
@@ -49,6 +49,7 @@ function applied(i: ProcessorInput, plan: ProcessorPlan): ProcessorInput {
     ...i,
     requisitions: [...reqs, ...plan.reqAppend],
     offers: [...i.offers.filter((o) => !plan.offerRemove.includes(o.id)), ...plan.offerAppend],
+    extraOffers: (i.extraOffers ?? []).filter((x) => !plan.extraOfferRemove.includes(x.id)),
     log: [...i.log, ...plan.logAppend],
     newHires: [...i.newHires, ...plan.newHireAppend],
     reviewQueue: [...i.reviewQueue, ...plan.reviewAppend],
@@ -63,7 +64,7 @@ function applied(i: ProcessorInput, plan: ProcessorPlan): ProcessorInput {
 }
 
 const nothingToDo = (p: ProcessorPlan) =>
-  p.reqAppend.length + p.reqUpdate.length + p.offerAppend.length + p.offerRemove.length + p.newHireAppend.length + p.logAppend.length + p.reviewAppend.length;
+  p.reqAppend.length + p.reqUpdate.length + p.offerAppend.length + p.offerRemove.length + p.extraOfferRemove.length + p.newHireAppend.length + p.logAppend.length + p.reviewAppend.length;
 
 const resign = (p: Partial<ImportResign> = {}): ImportResign => ({
   employee_id: "E100", title: "นาย", first_name: "ก", last_name: "ข", branch_code: "BKK-012", position_code: "SALES", effective_date: "2026-11-20", processed_at: "", cancelled_at: "", cancelled_by: "", cancel_note: "", ...p,
@@ -115,6 +116,60 @@ describe("resignations", () => {
       { tab: "Import_Resign", rowNumber: 4, reason: "ไม่มีวันที่มีผลลาออก" },
     ]);
     expect(plan.importMarks.Import_Resign).toEqual([]);
+  });
+});
+
+describe("Offer เพิ่ม (over the quota)", () => {
+  const extra = (p: Partial<ExtraOffer> & Pick<ExtraOffer, "id">): ExtraOffer => ({
+    branch_code: "BKK-012", position_code: "SALES", title: "นางสาว", first_name: "วรรณา", last_name: "มีสุข", phone: "0812345678", offer_date: "2026-11-05",
+    sourcing_channel: "Walk-in", planned_start_date: "2026-12-01", note: "", ta_email: "ploy@example.com", created_by: "ploy@example.com",
+    created_at: "2026-11-05T03:00:00.000Z", updated_at: "2026-11-05T03:00:00.000Z", request_date: "2026-11-05", ...p,
+  });
+
+  test("a resignation's Vacancy at the shop takes the person offered over the quota, so the shop is not left open; once", () => {
+    const i = input({ extraOffers: [extra({ id: "XO-1" })] }, { resign: [{ rowNumber: 2, row: resign() }] });
+    const plan = planProcessing(i);
+    expect(plan.reqAppend).toHaveLength(1);
+    expect(plan.reqAppend[0]).toMatchObject({ source: "Resign", status: "Offer", status_date: "2026-11-20", offer_id: plan.offerAppend[0].id });
+    expect(plan.offerAppend[0]).toMatchObject({
+      req_id: plan.reqAppend[0].id, title: "นางสาว", first_name: "วรรณา", last_name: "มีสุข", phone: "0812345678", offer_date: "2026-11-05",
+      sourcing_channel: "Walk-in", planned_start_date: "2026-12-01", ta_email: "ploy@example.com", tat_at_offer: 0,
+    });
+    expect(plan.extraOfferRemove).toEqual(["XO-1"]);
+    expect(plan.logAppend.map((e) => [e.from_status, e.to_status, e.effective_date, e.ref_id])).toEqual([
+      ["", "Vacancy", "2026-11-20", "RESIGN:E100:2026-11-20"],
+      ["Vacancy", "Offer", "2026-11-20", "EXTRA:XO-1"],
+    ]);
+    expect(plan.summary).toMatchObject({ created: 1, fromExtra: 1 });
+    expect(nothingToDo(planProcessing(applied(i, plan)))).toBe(0);
+    // Even if the row was not removed, the log keeps it from taking a second seat.
+    const notRemoved = { ...applied(i, plan), extraOffers: i.extraOffers, requisitions: [...applied(i, plan).requisitions, req({ id: "V9" })] };
+    expect(planProcessing(notRemoved).summary.fromExtra).toBe(0);
+  });
+
+  test("an open Vacancy already there takes them too: the oldest seat, the earliest offered person first", () => {
+    const reqs = [req({ id: "V2", request_date: "2026-11-10" }), req({ id: "V1", request_date: "2026-10-02" })];
+    const plan = planProcessing(input({ requisitions: reqs, extraOffers: [extra({ id: "XO-B", offer_date: "2026-11-08" }), extra({ id: "XO-A", first_name: "แรก", offer_date: "2026-11-01" })] }));
+    const byReq = Object.fromEntries(plan.offerAppend.map((o) => [o.req_id, o.first_name]));
+    expect(byReq).toEqual({ V1: "แรก", V2: "วรรณา" });
+    // A seat opened after the offer date takes the person from the day it opened.
+    expect(plan.reqUpdate.find((u) => u.id === "V2")!.patch).toMatchObject({ status: "Offer", status_date: "2026-11-10" });
+    expect(plan.reqUpdate.find((u) => u.id === "V1")!.patch).toMatchObject({ status: "Offer", status_date: "2026-11-01" });
+  });
+
+  test("leaves alone a headcount still waiting, another position or shop, and a seat not on Vacancy", () => {
+    const reqs = [req({ id: "H1", status: "Hold" }), req({ id: "V1", position_code: "SM" }), req({ id: "V2", branch_code: "CNX-001" })];
+    const extras = [extra({ id: "XO-1" }), extra({ id: "XO-2", position_code: "SM", first_name: "", offer_date: null })];
+    const plan = planProcessing(input({ requisitions: reqs, extraOffers: extras }));
+    expect(plan.summary.fromExtra).toBe(0);
+    expect(plan.extraOfferRemove).toEqual([]);
+  });
+
+  test("a person HR has already given an ID is hired on the same run", () => {
+    const hr: Employee = { employee_id: "E777", title: "นางสาว", first_name: "วรรณา", last_name: "มีสุข", branch_code: "BKK-012", position_name: "Sales", c_level: "", status: "", status_date: null, report_date: null };
+    const plan = planProcessing(input({ requisitions: [req({ id: "V1" })], employees: [hr], extraOffers: [extra({ id: "XO-1" })] }));
+    expect(plan.summary).toMatchObject({ fromExtra: 1, hired: 1 });
+    expect(plan.newHireAppend[0]).toMatchObject({ employee_id: "E777", req_id: "V1", first_name: "วรรณา" });
   });
 });
 

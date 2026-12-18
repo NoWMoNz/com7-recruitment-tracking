@@ -2,8 +2,10 @@ import { describe, expect, test } from "vitest";
 import {
   buildExtraOfferRows,
   canManageExtraOffer,
+  extraOfferTrackingRows,
   extraOfferBranches,
   filterExtraOfferRows,
+  planExtraOffer,
   planExtraPerson,
   planExtraPersonClear,
   planExtraSlots,
@@ -95,6 +97,61 @@ describe("planExtraPerson", () => {
   test("another TA cannot; an admin can", () => {
     expect(planExtraPerson({ ...base, viewer: ploy, current: waiting, fill: true, input: person() }).ok).toBe(false);
     expect(planExtraPerson({ ...base, viewer: admin, current: waiting, fill: true, input: person() }).ok).toBe(true);
+  });
+});
+
+describe("planExtraOffer (เกิน Quota, from the tracking page)", () => {
+  const args = (p: Partial<Parameters<typeof planExtraOffer>[0]> = {}) => ({
+    input: { branchCode: "BKK-012", positionCode: "SALES", note: "", ...person() },
+    viewer: mind,
+    today,
+    settings,
+    channels,
+    branches,
+    positions,
+    requisitions: [] as { branch_code: string; position_code: string; status: "Vacancy" | "Offer" | "Hold" }[],
+    newId: () => "XOF-9",
+    now,
+    ...p,
+  });
+
+  test("one headcount with its person, asked for on the offer date, under the TA who added it", () => {
+    const plan = planExtraOffer(args());
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.value).toMatchObject({
+      id: "XOF-9", branch_code: "BKK-012", position_code: "SALES", title: "นาย", first_name: "สมชาย", last_name: "ใจดี", offer_date: "2026-11-16",
+      sourcing_channel: "JobThai", request_date: "2026-11-16", ta_email: "mind@example.com",
+    });
+  });
+
+  test("refused while the shop still has that position open as a Vacancy; a seat on Offer or Hold, or another position, is fine", () => {
+    const open = planExtraOffer(args({ requisitions: [{ branch_code: "BKK-012", position_code: "SALES", status: "Vacancy" }] }));
+    expect(open.ok).toBe(false);
+    if (!open.ok) expect(open.errors.positionCode).toMatch(/ยังมีตำแหน่งนี้ว่าง/);
+    const fine = planExtraOffer(
+      args({ requisitions: [{ branch_code: "BKK-012", position_code: "SALES", status: "Offer" }, { branch_code: "BKK-012", position_code: "SALES", status: "Hold" }, { branch_code: "CNX-001", position_code: "SALES", status: "Vacancy" }] }),
+    );
+    expect(fine.ok).toBe(true);
+  });
+
+  test("shop, position and person are checked together; a viewer cannot", () => {
+    const plan = planExtraOffer(args({ input: { branchCode: "KKN-007", positionCode: "", note: "", ...person({ firstName: "", channel: "Nope" }) } }));
+    expect(plan.ok).toBe(false);
+    if (!plan.ok) expect(Object.keys(plan.errors).sort()).toEqual(["branchCode", "channel", "firstName", "positionCode"]);
+    expect(planExtraOffer(args({ viewer })).ok).toBe(false);
+  });
+});
+
+describe("extraOfferTrackingRows (tracking export)", () => {
+  test("only the people offered, as Offer flagged over the quota; scope and mine as on the page", () => {
+    const north = user({ email: "n@example.com", scope: "ภาคเหนือ" });
+    const data = { extraOffers: [waiting, offered, { ...offered, id: "XO-3", branch_code: "CNX-001", ta_email: "ploy@example.com" }], branches, positions, users: [mind, ploy] };
+    const rows = extraOfferTrackingRows(data, admin, { mineOnly: false });
+    expect(rows.map((r) => r.id)).toEqual(["XO-2", "XO-3"]);
+    expect(rows[0]).toMatchObject({ status: "Offer", overQuota: true, offerName: "นายสมชาย ใจดี", offerDate: "2026-10-05", offerChannel: "Facebook", requestDate: "2026-10-01", agingBand: null, canEdit: false });
+    expect(extraOfferTrackingRows(data, north, { mineOnly: false }).map((r) => r.id)).toEqual(["XO-3"]);
+    expect(extraOfferTrackingRows(data, mind, { mineOnly: true }).map((r) => r.id)).toEqual(["XO-2"]);
   });
 });
 

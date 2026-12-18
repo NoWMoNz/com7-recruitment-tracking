@@ -6,6 +6,7 @@ import { periodText, wholeMonth, type GroupStat } from "@/lib/domain/report";
 import { UNCOUNTED_POSITIONS } from "@/lib/domain/counted-positions";
 import { MANPOWER_STATUS_LABEL, OPEN_MATCH_LABEL, UNCOUNTED_LABEL, type ManpowerRow } from "@/lib/domain/manpower";
 import { RESIGN_STATE_LABEL, type ResignRow } from "@/lib/domain/resign";
+import type { ExtraOfferRow } from "@/lib/domain/extra-offer";
 import type { HiredRow } from "@/lib/domain/hired";
 import type { MasterEntity } from "@/lib/domain/master";
 import type { ApprovalRow, HoldRow } from "@/lib/domain/queues";
@@ -174,6 +175,29 @@ export function buildTrackingWorkbook(rows: TrackingRow[]): Built {
       ]),
     },
     "recruitment-tracking.xlsx",
+  );
+}
+
+/** The Offer เพิ่ม page (its filters applied by the caller): headcount a shop takes over its quota, with the person once offered. */
+export function buildExtraOffersWorkbook(rows: ExtraOfferRow[]): Built {
+  const offered = rows.filter((r) => r.status === "offer").length;
+  return oneSheet(
+    {
+      sheet: "Offer เพิ่ม",
+      title: `Offer เพิ่ม (นอกโควต้า) ${rows.length} ตำแหน่ง (Offer แล้ว ${offered} · รอ Offer ${rows.length - offered})`,
+      columns: [
+        { header: "รหัสสาขา", width: 10 }, { header: "สาขา", width: 34 }, { header: "BU", width: 12 }, { header: "ภาค", width: 18 }, { header: "จังหวัด", width: 16 },
+        { header: "AM", width: 16 }, { header: "RM", width: 16 }, { header: "TA", width: 16 }, { header: "ตำแหน่ง", width: 24 }, { header: "วันที่ร้านขอ", width: 13 },
+        { header: "สถานะ", width: 12 }, { header: "ชื่อพนักงาน", width: 24 }, { header: "เบอร์โทร", width: 14 }, { header: "วันที่ Offer", width: 12 },
+        { header: "วันเริ่มงาน", width: 12 }, { header: "Sourcing Channel", width: 16 }, { header: "หมายเหตุ", width: 36 }, { header: "Remark", width: 12 },
+      ],
+      rows: rows.map((r) => [
+        r.branchCode, r.branchName, r.bu, r.region, r.province || "-", r.am || "-", r.rm || "-", r.taName || "-", r.positionName, formatThaiDate(r.requestDate),
+        r.status === "offer" ? "Offer" : "รอ Offer", r.name || "-", r.phone || "-", formatThaiDate(r.offerDate), formatThaiDate(r.startDate), r.channel || "-",
+        r.note || "-", r.newStore ? "New Store" : "",
+      ]),
+    },
+    "extra-offers.xlsx",
   );
 }
 

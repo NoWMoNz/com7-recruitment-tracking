@@ -4,6 +4,7 @@ import { useId, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ExportLink } from "@/components/export-link";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -287,6 +288,7 @@ export function ExtraOffersView({ rows, ctx, missingTab }: { rows: ExtraOfferRow
   const groups = useMemo(() => groupByBranch(shown), [shown]);
   const offered = shown.filter((r) => r.status === "offer").length;
   const hasFilter = q !== "" || bu !== "" || region !== "" || status !== "";
+  const exportHref = `/api/export/extra-offers?${new URLSearchParams(Object.entries({ q: q.trim(), bu, region, status }).filter(([, v]) => v))}`;
   const toggle = (key: string) =>
     setCollapsed((s) => {
       const n = new Set(s);
@@ -325,16 +327,19 @@ export function ExtraOffersView({ rows, ctx, missingTab }: { rows: ExtraOfferRow
             ร้านที่ต้องการรับคนเพิ่มเกินโควต้า เพิ่มร้านและตำแหน่งก่อน แล้วค่อยกรอก Offer · ไม่นับรวมในโควต้า กำลังพล TAT Report หรือ Dashboard
           </p>
         </div>
-        {ctx.canAdd && !missingTab && (
-          <button
-            type="button"
-            onClick={() => setTarget({ mode: "slots" })}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink-chip px-5 text-sm font-medium text-white outline-none hover:bg-ink-chip/85 focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <Plus className="size-4" aria-hidden />
-            เพิ่มตำแหน่ง
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {rows.length > 0 && <ExportLink href={exportHref} />}
+          {ctx.canAdd && !missingTab && (
+            <button
+              type="button"
+              onClick={() => setTarget({ mode: "slots" })}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink-chip px-5 text-sm font-medium text-white outline-none hover:bg-ink-chip/85 focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <Plus className="size-4" aria-hidden />
+              เพิ่มตำแหน่ง
+            </button>
+          )}
+        </div>
       </header>
 
       {missingTab && (

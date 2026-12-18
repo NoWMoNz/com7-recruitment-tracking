@@ -35,7 +35,7 @@ const GROUPS: Group[] = [
     color: { red: 0.45, green: 0.45, blue: 0.45 },
     hidden: true,
     tabs: [
-      "Requisitions", "Offers", "NewHires", "Turndowns", "Approvals", "StatusLog", "ReviewQueue", "MonthlySnapshots",
+      "Requisitions", "Offers", "ExtraOffers", "NewHires", "Turndowns", "Approvals", "StatusLog", "ReviewQueue", "MonthlySnapshots",
       "Requisitions_Archive", "StatusLog_Archive",
     ],
   },

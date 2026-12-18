@@ -56,6 +56,36 @@ export interface Offer {
   planned_start_date: LocalDate | null;
 }
 
+/**
+ * One headcount a shop takes over its quota (Offer เพิ่ม): first the shop and position (waiting for an Offer), then
+ * the person once offered (first_name set). Kept apart from Requisitions and Offers on purpose, so it counts toward
+ * no quota, TAT, report or dashboard figure.
+ */
+export interface ExtraOffer {
+  id: string;
+  branch_code: string;
+  position_code: string;
+  /** The person; all "" while the headcount waits for an Offer. */
+  title: string;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  /** null while waiting for an Offer. */
+  offer_date: LocalDate | null;
+  sourcing_channel: string;
+  /** Planned start date; null = not set yet. */
+  planned_start_date: LocalDate | null;
+  /** Why the shop takes someone extra, who agreed to it, and so on; free text. */
+  note: string;
+  /** The TA (or admin) who added the headcount: who may work on it besides an admin. */
+  ta_email: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  /** The day the shop asked for the extra headcount. */
+  request_date: LocalDate;
+}
+
 export type ApprovalType = "Cancel" | "Hold";
 export type ApprovalStatus = "Pending" | "Approved" | "Rejected";
 

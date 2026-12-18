@@ -177,6 +177,11 @@ export const fixtures: Dataset = {
     { id: "OFF-H008", req_id: "REQ-0008", title: "นาย", first_name: "ธีรพงษ์", last_name: "สุขใจ", phone: "", offer_date: "2026-10-12", sourcing_channel: "JobsDB", tat_at_offer: 22, ta_email: "mind@example.com", created_by: "mind@example.com", created_at: "2026-10-12T03:00:00.000Z", planned_start_date: "2026-11-01", employee_id: "E3101", start_date: "2026-11-01", hired_at: "2026-11-01", tat: 22, tat_result: "Meet" },
     { id: "OFF-H025", req_id: "REQ-0025", title: "นางสาว", first_name: "กานดา", last_name: "ศรีสวัสดิ์", phone: "", offer_date: "2026-10-28", sourcing_channel: "Referral", tat_at_offer: 27, ta_email: "mind@example.com", created_by: "mind@example.com", created_at: "2026-10-28T03:00:00.000Z", planned_start_date: "2026-11-03", employee_id: "E3102", start_date: null, hired_at: "2026-11-01", tat: 27, tat_result: "Meet" },
   ] satisfies NewHire[],
+  // A shop taking two people over its quota (Offer เพิ่ม): one offered, one still waiting. Listed on its own page only.
+  ExtraOffers: [
+    { id: "XOF-0001", branch_code: "BKK-045", position_code: "SALES", title: "นางสาว", first_name: "วรรณา", last_name: "มีสุข", phone: "0812345678", offer_date: "2026-11-12", sourcing_channel: "Walk-in", planned_start_date: "2026-12-01", note: "ร้านขอรับเพิ่มช่วงยอดขายปลายปี", ta_email: "mind@example.com", created_by: "mind@example.com", created_at: "2026-11-10T03:00:00.000Z", updated_at: "2026-11-12T03:00:00.000Z", request_date: "2026-11-10" },
+    { id: "XOF-0002", branch_code: "BKK-045", position_code: "SALES", title: "", first_name: "", last_name: "", phone: "", offer_date: null, sourcing_channel: "", planned_start_date: null, note: "ร้านขอรับเพิ่มช่วงยอดขายปลายปี", ta_email: "mind@example.com", created_by: "mind@example.com", created_at: "2026-11-10T03:00:00.000Z", updated_at: "2026-11-10T03:00:00.000Z", request_date: "2026-11-10" },
+  ],
   StatusLog: statusLog,
   Approvals: approvals,
   // Sample rows pasted by Ju, waiting for "ประมวลผลข้อมูล" (dates relative to 17–18/11/2026).

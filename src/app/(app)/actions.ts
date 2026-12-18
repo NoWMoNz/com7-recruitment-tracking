@@ -10,6 +10,7 @@ import { writeError, type ActionResult } from "./action-utils";
 const TRACKING_TABS: TabName[] = [
   "Requisitions",
   "Offers",
+  "ExtraOffers",
   "Turndowns",
   "Approvals",
   "StatusLog",

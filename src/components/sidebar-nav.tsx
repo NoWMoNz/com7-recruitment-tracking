@@ -29,6 +29,8 @@ const GROUPS: Group[] = [
     icon: ClipboardList,
     pages: [
       { href: "/tracking", label: "ติดตามการสรรหา" },
+      // Offers over the quota: their own list, counted in no quota or dashboard figure.
+      { href: "/extra-offers", label: "Offer เพิ่ม (นอกโควต้า)" },
       { href: "/hired", label: "Hired" },
       { href: "/manpower", label: "กำลังพล" },
       { href: "/employees", label: "พนักงานปัจจุบัน" },

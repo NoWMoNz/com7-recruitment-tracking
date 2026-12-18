@@ -22,6 +22,7 @@ export type TabName =
   | "Import_NewEmployee"
   | "Requisitions"
   | "Offers"
+  | "ExtraOffers"
   | "NewHires"
   | "Turndowns"
   | "Approvals"
@@ -106,6 +107,13 @@ const defs: [TabName, boolean, ColSpec[]][] = [
   )],
   ["Requisitions", true, REQUISITION_COLS],
   ["Offers", true, OFFER_COLS],
+  // Headcount over the quota (Offer เพิ่ม): shop + position first, the person once offered. Listed on their own page,
+  // counted nowhere else.
+  ["ExtraOffers", true, cols(
+    "id", "branch_code", "position_code", "title", "first_name", "last_name", "phone", "offer_date:d", "sourcing_channel",
+    "planned_start_date:d", "note", "ta_email", "created_by", "created_at", "updated_at",
+    "request_date:d",
+  )],
   ["NewHires", true, [...OFFER_COLS, ...cols("employee_id", "start_date:d", "hired_at:d", "tat:n", "tat_result")]],
   ["Turndowns", true, [...OFFER_COLS, ...cols("turndown_date:d", "reason", "recorded_by")]],
   ["Approvals", true, cols(

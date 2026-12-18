@@ -2,6 +2,7 @@ import type {
   Approval,
   Branch,
   Employee,
+  ExtraOffer,
   ImportInitial,
   ImportNewEmployee,
   ImportRequisition,
@@ -43,6 +44,7 @@ interface RowMap {
   Requisitions: Requisition;
   Requisitions_Archive: Requisition;
   Offers: Offer;
+  ExtraOffers: ExtraOffer;
   Turndowns: Turndown;
   Approvals: Approval;
   NewHires: NewHire;

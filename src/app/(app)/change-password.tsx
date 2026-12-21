@@ -11,7 +11,7 @@ import { Field, FIELD, FormError, useSubmit } from "./form-bits";
 
 const FIELDS = [
   { key: "current", label: "รหัสผ่านปัจจุบัน", auto: "current-password" },
-  { key: "next", label: "รหัสผ่านใหม่", auto: "new-password", hint: "อย่างน้อย 8 ตัวอักษร" },
+  { key: "next", label: "รหัสผ่านใหม่", auto: "new-password", hint: "อย่างน้อย 5 ตัวอักษร" },
   { key: "confirm", label: "ยืนยันรหัสผ่านใหม่", auto: "new-password" },
 ] as const;
 

@@ -52,7 +52,7 @@ describe("changing one's own password", () => {
 
   test("a wrong current password, a short or repeated new one, or a confirmation that differs are refused", async () => {
     expect(await change("wrong", "new-password-1")).toEqual({ ok: false, errors: { current: "รหัสผ่านปัจจุบันไม่ถูกต้อง" } });
-    expect(await change("old-password", "short")).toMatchObject({ ok: false, errors: { next: "รหัสผ่านอย่างน้อย 8 ตัวอักษร" } });
+    expect(await change("old-password", "abcd")).toMatchObject({ ok: false, errors: { next: "รหัสผ่านอย่างน้อย 5 ตัวอักษร" } });
     expect(await change("old-password", "old-password")).toMatchObject({ ok: false, errors: { next: "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสเดิม" } });
     expect(await change("old-password", "new-password-1", "new-password-2")).toMatchObject({ ok: false, errors: { confirm: "รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน" } });
   });

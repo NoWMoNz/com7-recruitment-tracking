@@ -5,7 +5,7 @@ import type { Login } from "@/lib/repo/types";
 const scrypt = promisify(scryptCb);
 const KEYLEN = 32;
 
-export const MIN_PASSWORD = 8;
+export const MIN_PASSWORD = 5;
 /** Letters, digits, dot, dash and underscore only, so a name is easy to type and safe to show. */
 export const USERNAME_RE = /^[a-z0-9._-]{3,40}$/;
 

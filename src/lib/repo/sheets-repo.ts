@@ -1,4 +1,4 @@
-import { findRowNumberById, headerKey, objectToRow, rowsToObjects } from "@/lib/sheets/rows";
+import { changedCells, findRowNumberById, headerKey, objectToRow, rowsToObjects } from "@/lib/sheets/rows";
 import { TABS, type TabName } from "@/lib/sheets/schema";
 import { MissingColumnError, MissingTabError, NotFoundError, type Repo, type RowOf } from "./types";
 import { applyPatch } from "./versioning";
@@ -248,7 +248,7 @@ export class SheetsRepo implements Repo {
       spreadsheetId: this.opts.sheetId,
       range: `${tab}!A${rowNum}`,
       valueInputOption: "RAW",
-      requestBody: { values: [objectToRow(TABS[tab], header, next)] },
+      requestBody: { values: [changedCells(TABS[tab], header, current, next)] },
     });
     await this.invalidate(tab);
     return next as RowOf<T>;
@@ -274,7 +274,7 @@ export class SheetsRepo implements Repo {
       const current = this.parse(tab, [values[0], values[rowNumber - 1]])[0] as unknown as AnyRow;
       this.assertPatchColumns(tab, header, patch as unknown as AnyRow);
       const next = applyPatch(tab, current, patch as unknown as AnyRow, expectedVersion);
-      return { rowNumber, values: objectToRow(TABS[tab], header, next) };
+      return { rowNumber, values: changedCells(TABS[tab], header, current, next) };
     });
     await this.writeRows(tab, writes);
   }
@@ -317,7 +317,8 @@ export class SheetsRepo implements Repo {
       this.assertPatchColumns(tab, header, patch as unknown as AnyRow);
       const [current] = this.parse(tab, [values[0], values[rowNumber - 1] ?? []]);
       if (!current) throw new NotFoundError(`ไม่พบแถว ${rowNumber} ในแท็บ ${tab}`);
-      return { rowNumber, values: objectToRow(TABS[tab], header, { ...(current as unknown as AnyRow), ...(patch as unknown as AnyRow) }) };
+      const row = current as unknown as AnyRow;
+      return { rowNumber, values: changedCells(TABS[tab], header, row, { ...row, ...(patch as unknown as AnyRow) }) };
     });
     await this.writeRows(tab, writes);
   }

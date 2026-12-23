@@ -40,7 +40,17 @@ class FakeValues implements SheetsValuesApi {
     const values = this.tabs[tab] ?? [];
     return { data: { values: p.range.endsWith("!1:1") ? values.slice(0, 1) : values } };
   }
+  /** Writes one row the way Google does: a null cell is skipped (the Sheet keeps what it has). */
+  private write(range: string, values: unknown[][]) {
+    const [, tab, row] = /^(\w+)!A(\d+)$/.exec(range)!;
+    const next = [...(this.tabs[tab][Number(row) - 1] ?? [])];
+    values[0].forEach((v, i) => {
+      if (v !== null) next[i] = v;
+    });
+    this.tabs[tab][Number(row) - 1] = next;
+  }
   async update(p: { range: string; valueInputOption: string; requestBody: { values: unknown[][] } }) {
+    this.write(p.range, p.requestBody.values);
     this.updates.push({ range: p.range, values: p.requestBody.values, valueInputOption: p.valueInputOption });
     return {};
   }
@@ -49,6 +59,7 @@ class FakeValues implements SheetsValuesApi {
     return {};
   }
   async batchUpdate(p: { requestBody: { data: { range: string; values: unknown[][] }[] } }) {
+    p.requestBody.data.forEach((d) => this.write(d.range, d.values));
     this.batches.push(p.requestBody.data);
     return {};
   }
@@ -75,7 +86,7 @@ describe("SheetsRepo.update", () => {
     expect(api.updates).toHaveLength(1);
     expect(api.updates[0].range).toBe("Requisitions!A4");
     expect(api.updates[0].valueInputOption).toBe("RAW");
-    const written = api.updates[0].values[0];
+    const written = api.tabs.Requisitions[3];
     expect(written[header.indexOf("status")]).toBe("Offer");
     expect(written[header.indexOf("version")]).toBe(3);
     expect(written[header.indexOf("request_date")]).toBe(46297);
@@ -313,7 +324,37 @@ describe("SheetsRepo batch writes", () => {
     await repo.updateAt("Requisitions", [{ rowNumber: 4, patch: { source_ref: "x" } }]);
     expect(api.batches[0][0].range).toBe("Requisitions!A4");
     expect(api.batches[0][0].values[0][header.indexOf("source_ref")]).toBe("x");
-    expect(api.batches[0][0].values[0][header.indexOf("version")]).toBe(2);
+    expect(api.tabs.Requisitions[3][header.indexOf("version")]).toBe(2);
+  });
+});
+
+describe("SheetsRepo leaves alone the cells a save did not change", () => {
+  const withNote = [...header, "หมายเหตุ HR"];
+  const at = (row: number, column: string) => api.tabs.Requisitions[row - 1][withNote.indexOf(column)];
+
+  beforeEach(() => {
+    // A column HR added by hand, and a date cell the app cannot read.
+    const row = [...reqRow("REQ-1", 2), "โทรแล้ว"];
+    row[header.indexOf("closed_at")] = "รอยืนยัน";
+    api.tabs.Requisitions = [withNote, row];
+  });
+
+  test("update keeps an unknown column and an unreadable cell", async () => {
+    await repo.update("Requisitions", "REQ-1", { status: "Offer" }, 2);
+    expect([at(2, "status"), at(2, "version"), at(2, "หมายเหตุ HR"), at(2, "closed_at")]).toEqual(["Offer", 3, "โทรแล้ว", "รอยืนยัน"]);
+  });
+
+  test("updateMany and updateAt do too", async () => {
+    await repo.updateMany("Requisitions", [{ id: "REQ-1", patch: { status: "Hold" }, expectedVersion: 2 }]);
+    await repo.updateAt("Requisitions", [{ rowNumber: 2, patch: { source_ref: "x" } }]);
+    expect([at(2, "status"), at(2, "source_ref"), at(2, "หมายเหตุ HR"), at(2, "closed_at")]).toEqual(["Hold", "x", "โทรแล้ว", "รอยืนยัน"]);
+  });
+
+  test("a value set to empty is still cleared", async () => {
+    api.tabs.Requisitions[1][header.indexOf("offer_id")] = "OFF-1";
+    api.tabs.Requisitions[1][header.indexOf("status_date")] = 46343;
+    await repo.update("Requisitions", "REQ-1", { offer_id: "", status_date: null }, 2);
+    expect([at(2, "offer_id"), at(2, "status_date")]).toEqual(["", ""]);
   });
 });
 

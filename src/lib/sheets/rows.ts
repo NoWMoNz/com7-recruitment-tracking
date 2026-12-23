@@ -94,6 +94,19 @@ export function objectToRow(spec: TabSpec, header: string[], obj: Record<string,
   });
 }
 
+/**
+ * The cells to write over an existing row: the ones where `next` differs from `current` (the row as read), and null
+ * for all others. Google skips a null cell, so a column the app does not know, a value it could not read or a formula
+ * stays as it is in the Sheet.
+ */
+export function changedCells(spec: TabSpec, header: string[], current: Record<string, unknown>, next: Record<string, unknown>): unknown[] {
+  const keys = new Map(spec.columns.map((c) => [headerKey(c.key), c.key]));
+  return objectToRow(spec, header, next).map((cell, i) => {
+    const key = keys.get(headerKey(header[i]));
+    return key !== undefined && next[key] !== current[key] ? cell : null;
+  });
+}
+
 /** idColumn[0] is the header. Returns the 1-based sheet row number. */
 export function findRowNumberById(idColumn: unknown[], id: string): number | null {
   let found: number | null = null;

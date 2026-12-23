@@ -14,7 +14,7 @@ import { join } from "node:path";
 import ExcelJS from "exceljs";
 import type { Requisition, StatusLogEntry } from "../src/lib/domain/types";
 import { createSheetsClient, requireEnv } from "../src/lib/sheets/google-auth";
-import { objectToRow, rowsToObjects } from "../src/lib/sheets/rows";
+import { changedCells, objectToRow, rowsToObjects } from "../src/lib/sheets/rows";
 import { TABS } from "../src/lib/sheets/schema";
 
 const ACTOR = "import:quota-hold";
@@ -85,7 +85,7 @@ async function main() {
     const list = vacancies.get(key) ?? [];
     for (const { rowNumber, req } of list.slice(0, n)) {
       const next = { ...req, status: "Hold", status_date: since, version: req.version + 1, updated_at: now };
-      writes.push({ rowNumber, values: objectToRow(TABS.Requisitions, header, next as unknown as Record<string, unknown>), version: req.version });
+      writes.push({ rowNumber, values: changedCells(TABS.Requisitions, header, req as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>), version: req.version });
       logs.push({ id: newLogId(), req_id: req.id, from_status: "Vacancy", to_status: "Hold", effective_date: since, actor: ACTOR, at: now, note: `Hold ตามรายงาน Quota ของ HR (${since})`, ref_id: `HOLD:${since}:${req.id}` });
     }
     if (list.length < n) left.push(`${key.replace("|", " · ")} ต้อง Hold อีก ${n} · มี Vacancy ${list.length}`);
@@ -109,7 +109,7 @@ async function main() {
 
   await api.spreadsheets.values.batchUpdate({
     spreadsheetId,
-    requestBody: { valueInputOption: "RAW", data: writes.map((w) => ({ range: `Requisitions!A${w.rowNumber}`, values: [w.values as (string | number | boolean)[]] })) },
+    requestBody: { valueInputOption: "RAW", data: writes.map((w) => ({ range: `Requisitions!A${w.rowNumber}`, values: [w.values as (string | number | boolean | null)[]] })) },
   });
   console.log(`เขียน Requisitions แล้ว ${writes.length} แถว`);
   const logHeader = logValues[0].map((h) => String(h).trim());

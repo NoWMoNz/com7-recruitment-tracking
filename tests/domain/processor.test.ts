@@ -157,6 +157,16 @@ describe("Offer เพิ่ม (over the quota)", () => {
     expect(plan.reqUpdate.find((u) => u.id === "V1")!.patch).toMatchObject({ status: "Offer", status_date: "2026-11-01" });
   });
 
+  test("TAT at the Offer leaves out the days the seat was on Hold", () => {
+    const hold = { actor: "", at: "", note: "", ref_id: "", req_id: "V1" };
+    const log = [
+      { ...hold, id: "H1", from_status: "Vacancy", to_status: "Hold", effective_date: "2026-10-10" },
+      { ...hold, id: "H2", from_status: "Hold", to_status: "Vacancy", effective_date: "2026-10-20" },
+    ];
+    const plan = planProcessing(input({ requisitions: [req({ id: "V1", request_date: "2026-10-02" })], log, extraOffers: [extra({ id: "XO-1", offer_date: "2026-11-05" })] }));
+    expect(plan.offerAppend[0].tat_at_offer).toBe(24); // 34 days since the request, 10 of them on Hold
+  });
+
   test("leaves alone a headcount still waiting, another position or shop, and a seat not on Vacancy", () => {
     const reqs = [req({ id: "H1", status: "Hold" }), req({ id: "V1", position_code: "SM" }), req({ id: "V2", branch_code: "CNX-001" })];
     const extras = [extra({ id: "XO-1" }), extra({ id: "XO-2", position_code: "SM", first_name: "", offer_date: null })];

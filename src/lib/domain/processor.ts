@@ -380,7 +380,7 @@ export function planProcessing(input: ProcessorInput): ProcessorPlan {
       phone: x.phone.trim(),
       offer_date: x.offer_date!,
       sourcing_channel: x.sourcing_channel.trim(),
-      tat_at_offer: computeTat({ requestDate: seat.request_date, endDate: x.offer_date!, holdDays: 0 }),
+      tat_at_offer: computeTat({ requestDate: seat.request_date, endDate: x.offer_date!, holdDays: holdDays(input.log, seat.id, x.offer_date!) }),
       ta_email: x.ta_email,
       created_by: x.created_by,
       created_at: at,

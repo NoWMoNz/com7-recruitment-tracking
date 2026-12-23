@@ -32,6 +32,12 @@ export function todayBangkok(now: Date = new Date()): LocalDate {
   return bangkokFormatter.format(now);
 }
 
+/** The Bangkok day of an ISO timestamp (its first ten characters are the UTC day). Anything else keeps those ten characters. */
+export function stampToDay(stamp: string): LocalDate {
+  const t = /^\d{4}-\d{2}-\d{2}T/.test(stamp) ? Date.parse(stamp) : NaN;
+  return Number.isNaN(t) ? stamp.slice(0, 10) : todayBangkok(new Date(t));
+}
+
 export function daysBetween(from: LocalDate, to: LocalDate): number {
   return Math.round((toUtcMs(to) - toUtcMs(from)) / DAY_MS);
 }

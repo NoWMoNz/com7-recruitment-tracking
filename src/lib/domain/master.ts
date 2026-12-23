@@ -1,4 +1,4 @@
-import { formatThaiDate, parseUserDate } from "./dates";
+import { formatThaiDate, parseUserDate, stampToDay } from "./dates";
 import type { Plan } from "./offer";
 import { normalizeEmail } from "./permissions";
 import { assignTa, type Assignment } from "./processor";
@@ -220,7 +220,7 @@ export function planRequisitionEdit(args: {
   const patch: Partial<Requisition> = {};
   const log: StatusLogEntry[] = [];
   const at = now.toISOString();
-  const entry = (to: string, note: string): StatusLogEntry => ({ id: args.ids(), req_id: req.id, from_status: req.status, to_status: to, effective_date: at.slice(0, 10), actor: viewer.email, at, note, ref_id: "" });
+  const entry = (to: string, note: string): StatusLogEntry => ({ id: args.ids(), req_id: req.id, from_status: req.status, to_status: to, effective_date: stampToDay(at), actor: viewer.email, at, note, ref_id: "" });
   if (date !== req.request_date) {
     patch.request_date = date;
     log.push(entry("RequestDateChange", `วันที่แจ้งสรรหา ${formatThaiDate(req.request_date)} → ${formatThaiDate(date)}: ${reason}`));

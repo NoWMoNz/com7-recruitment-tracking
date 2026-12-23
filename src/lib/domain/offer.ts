@@ -1,4 +1,4 @@
-import { addDays, formatThaiDate, parseUserDate } from "./dates";
+import { addDays, formatThaiDate, parseUserDate, stampToDay } from "./dates";
 import { canEditRequisition } from "./permissions";
 import type { AppSettings } from "./settings";
 import { computeTat, holdDays } from "./tat";
@@ -287,7 +287,7 @@ export function planOfferMove(args: {
     req_id: req.id,
     from_status: req.status,
     to_status: "OfferMove",
-    effective_date: at.slice(0, 10),
+    effective_date: stampToDay(at),
     actor: viewer.email,
     at,
     note,

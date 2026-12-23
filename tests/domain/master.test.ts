@@ -108,6 +108,11 @@ describe("planRequisitionEdit", () => {
     ]);
   });
 
+  test("the log row carries the Bangkok day, also between midnight and 07:00", () => {
+    const r = planRequisitionEdit({ ...args({ requestDate: "01/10/2026" }), now: new Date("2026-11-18T18:30:00.000Z") });
+    expect(r.ok && r.value.log[0].effective_date).toBe("2026-11-19");
+  });
+
   test("needs a reason, a change, and super_admin", () => {
     expect(planRequisitionEdit(args({ reason: "" })).ok).toBe(false);
     const same = planRequisitionEdit(args({}));

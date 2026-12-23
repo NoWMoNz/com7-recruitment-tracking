@@ -58,6 +58,11 @@ describe("buildHoldRows", () => {
     expect(buildHoldRows(data, user({ email: "x@example.com" }), "2026-11-17")[0].canEdit).toBe(false);
   });
 
+  test("the approval date is the Bangkok day, not the UTC one", () => {
+    const early = { ...data, approvals: [{ ...data.approvals[0], decided_at: "2026-11-01T18:30:00Z" }] };
+    expect(buildHoldRows(early, mind, "2026-11-17")[0].approvedAt).toBe("2026-11-02");
+  });
+
   test("filterHoldRows: region and a search over shop, position, TA and reason (the page's filters, also used by the export)", () => {
     const rows = buildHoldRows(data, mind, "2026-11-17");
     expect(filterHoldRows(rows, { q: "ปรับปรุง" })).toHaveLength(1);

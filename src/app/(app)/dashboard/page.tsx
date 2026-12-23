@@ -3,7 +3,7 @@ import { getSessionUser } from "@/lib/auth/session-user";
 import { buildTrend, newStoreProgress } from "@/lib/domain/dashboard";
 import { offerOutcomes, upcomingResignations } from "@/lib/domain/outlook";
 import { buildResignRows } from "@/lib/domain/resign";
-import { todayBangkok } from "@/lib/domain/dates";
+import { stampToDay, todayBangkok } from "@/lib/domain/dates";
 import { buOf } from "@/lib/domain/types";
 import { peopleOfBranch, taOf } from "@/lib/domain/people";
 import { inScope } from "@/lib/domain/permissions";
@@ -51,7 +51,7 @@ async function DashboardContent() {
     branchName: a.branchName,
     positionName: a.positionName,
     by: a.requestedBy,
-    since: a.requestedAt.slice(0, 10),
+    since: stampToDay(a.requestedAt),
   }));
   const holdRows = buildHoldRows({ ...lookups, approvals, log }, user, today).map((h) => ({
     id: h.reqId,

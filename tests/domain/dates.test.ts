@@ -6,6 +6,7 @@ import {
   localDateToSerial,
   parseUserDate,
   serialToLocalDate,
+  stampToDay,
   todayBangkok,
 } from "@/lib/domain/dates";
 
@@ -13,6 +14,17 @@ describe("todayBangkok", () => {
   test("uses Bangkok date, not UTC", () => {
     expect(todayBangkok(new Date("2026-11-17T18:30:00Z"))).toBe("2026-11-18");
     expect(todayBangkok(new Date("2026-11-17T16:59:00Z"))).toBe("2026-11-17");
+  });
+});
+
+describe("stampToDay", () => {
+  test("is the Bangkok day of a timestamp, also between midnight and 07:00", () => {
+    expect(stampToDay("2026-11-17T18:30:00.000Z")).toBe("2026-11-18");
+    expect(stampToDay("2026-11-17T05:00:00.000Z")).toBe("2026-11-17");
+  });
+  test("a plain date or a blank stays as it is", () => {
+    expect(stampToDay("2026-11-17")).toBe("2026-11-17");
+    expect(stampToDay("")).toBe("");
   });
 });
 

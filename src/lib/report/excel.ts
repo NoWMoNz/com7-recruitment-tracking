@@ -1,7 +1,7 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import { STATUS_LABEL } from "@/components/status-badge";
-import { formatThaiDate } from "@/lib/domain/dates";
+import { formatThaiDate, stampToDay } from "@/lib/domain/dates";
 import { periodText, wholeMonth, type GroupStat } from "@/lib/domain/report";
 import { UNCOUNTED_POSITIONS } from "@/lib/domain/counted-positions";
 import { MANPOWER_STATUS_LABEL, OPEN_MATCH_LABEL, UNCOUNTED_LABEL, type ManpowerRow } from "@/lib/domain/manpower";
@@ -237,7 +237,7 @@ export function buildApprovalsWorkbook(rows: ApprovalRow[]): Built {
       ],
       rows: rows.map((r) => [
         r.type === "Cancel" ? "ยกเลิก" : "พัก", r.branchCode, r.branchName, r.region, r.positionName, r.taName || "-", r.reason, formatThaiDate(r.effectiveDate),
-        r.requestedBy, formatThaiDate(r.requestedAt.slice(0, 10)),
+        r.requestedBy, formatThaiDate(stampToDay(r.requestedAt)),
       ]),
     },
     "recruitment-approvals.xlsx",

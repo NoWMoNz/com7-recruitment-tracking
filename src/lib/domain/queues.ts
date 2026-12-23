@@ -2,7 +2,7 @@ import { branchLabel, peopleOfBranch, taOf } from "./people";
 import { holdStart } from "./approval";
 import { canEditRequisition, inScope, normalizeEmail } from "./permissions";
 import { computeTat, holdDays } from "./tat";
-import { addDays } from "./dates";
+import { addDays, stampToDay } from "./dates";
 import { buOf, type Approval, type ApprovalStatus, type ApprovalType, type Branch, type LocalDate, type Position, type Requisition, type StatusLogEntry, type User } from "./types";
 
 interface Lookups {
@@ -105,7 +105,7 @@ export function buildApprovalStatusRows(d: Lookups & { approvals: Approval[] }, 
   const shown = d.approvals.filter((a) => {
     const r = reqs.get(a.req_id);
     if (!r || !visible(viewer, r)) return false;
-    return a.status === "Pending" || a.decided_at.slice(0, 10) >= since;
+    return a.status === "Pending" || stampToDay(a.decided_at) >= since;
   });
   const order = (a: Approval) => (a.status === "Pending" ? 0 : 1);
   return shown
@@ -158,7 +158,7 @@ export function buildHoldRows(d: Lookups & { approvals: Approval[]; log: StatusL
       tatAtHold,
       reason: approval?.reason ?? "",
       approvedBy: approval ? nameOf(approval.decided_by) : "",
-      approvedAt: approval?.decided_at ? approval.decided_at.slice(0, 10) : null,
+      approvedAt: approval?.decided_at ? stampToDay(approval.decided_at) : null,
       evidenceRef: approval?.evidence_url ?? "",
       canEdit: canEditRequisition(viewer, r),
     });

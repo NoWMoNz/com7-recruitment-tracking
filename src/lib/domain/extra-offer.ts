@@ -1,4 +1,4 @@
-import { formatThaiDate, parseUserDate } from "./dates";
+import { formatThaiDate, parseUserDate, stampToDay } from "./dates";
 import { backdateError, TITLES, type Plan } from "./offer";
 import { branchLabel, peopleOfBranch, taOf } from "./people";
 import { inScope, normalizeEmail } from "./permissions";
@@ -302,7 +302,7 @@ export function buildExtraOfferRows(
         newStore: b?.new_store ?? false,
         positionCode: eo.position_code,
         positionName: positionBy.get(eo.position_code)?.position_name || eo.position_code,
-        requestDate: eo.request_date ?? eo.created_at.slice(0, 10),
+        requestDate: eo.request_date ?? stampToDay(eo.created_at),
         status: offered ? "offer" : "waiting",
         title: offered ? eo.title : "",
         firstName: offered ? eo.first_name : "",
@@ -371,7 +371,7 @@ export function extraOfferTrackingRows(
       branchCode: eo.branch_code,
       branchName: branchLabel(eo.branch_code, b),
       positionName: positionBy.get(eo.position_code)?.position_name || eo.position_code,
-      requestDate: eo.request_date ?? eo.created_at.slice(0, 10),
+      requestDate: eo.request_date ?? stampToDay(eo.created_at),
       status: "Offer",
       upcoming: false,
       tat: 0,

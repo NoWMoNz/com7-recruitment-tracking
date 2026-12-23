@@ -229,6 +229,11 @@ describe("planOfferMove", () => {
     ]);
   });
 
+  test("both log rows carry the Bangkok day, also between midnight and 07:00", () => {
+    const r = planOfferMove(args({ now: new Date("2026-12-15T18:30:00.000Z") }));
+    expect(r.ok && r.value.log.map((e) => e.effective_date)).toEqual(["2026-12-16", "2026-12-16"]);
+  });
+
   test("the old position goes back to the date it last became vacant", () => {
     const released: StatusLogEntry = { ...offerLog, id: "LOG-REL", from_status: "Hold", to_status: "Vacancy", effective_date: "2026-12-12", ref_id: "" };
     const r = planOfferMove(args({ log: [released, offerLog] }));

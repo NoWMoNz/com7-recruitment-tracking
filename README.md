@@ -4,11 +4,12 @@
 และบอก Meet / Not Meet ใช้ Google Sheet เป็นที่เก็บข้อมูลหลัก deploy บน Vercel
 
 - เอกสารออกแบบ: [docs/superpowers/specs/2026-11-17-recruitment-tracking-design.md](docs/superpowers/specs/2026-11-17-recruitment-tracking-design.md)
-- สถานะ: **Phase 1** — ล็อกอิน + หน้า Tracking (ดูอย่างเดียว)
+- หน้าหลัก: Dashboard, ติดตามการสรรหา (Offer / Turndown / ขอ Cancel-Hold), Offer เพิ่ม, Hired, กำลังพล, พนักงานปัจจุบัน,
+  Hold, รายชื่อลาออก, Report, อนุมัติ, ประมวลผลข้อมูล, Master Data และกำหนดสิทธิ์ผู้ใช้
 
 ## ลองรันในเครื่อง (ไม่ต้องมี Google)
 
-ต้องมี Node 20+ และ pnpm
+ต้องมี Node 22+ และ pnpm
 
 ```bash
 pnpm install
@@ -57,7 +58,9 @@ pnpm dev
 6. เพิ่มผู้ใช้คนอื่นในแท็บ `Users` (email, name, role = `super_admin` / `ta` / `viewer`, scope ว่าง = เห็นทุกภาค, active = TRUE)
 
 > แท็บที่ระบบดูแล (Requisitions, Offers, StatusLog ฯลฯ) ถูกตั้งเป็น "เตือนก่อนแก้" — แก้ได้ แต่ควรแก้ผ่านเว็บ
-> หลังแก้ Sheet ตรงๆ กดปุ่ม **รีเฟรชข้อมูล** บนเว็บ (ไม่งั้นรอไม่เกิน ~1 นาที)
+> หลังแก้ Sheet ตรงๆ กดปุ่ม **รีเฟรชข้อมูล** บนเว็บ (ล่างสุดของแถบเมนูซ้าย หรือมุมขวาบนบนมือถือ) ไม่งั้นรอ ~1 นาที
+>
+> เพิ่มคอลัมน์ของตัวเอง (เช่น หมายเหตุ) ต่อท้ายแท็บได้ เวลาแก้ข้อมูลผ่านเว็บ ระบบเขียนเฉพาะช่องที่เปลี่ยน ไม่แตะคอลัมน์อื่น
 
 ## ข้อมูลตั้งต้นจากรายงาน Quota Branch (HR)
 
@@ -93,6 +96,7 @@ pnpm dev
 - ใช้งานในบริษัทควรใช้แผน **Pro** (แผน Hobby ห้ามใช้เชิงพาณิชย์)
 - ตั้ง Environment Variables: `DATA_SOURCE=sheets`, `SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY`,
   `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` (**ห้าม** ตั้ง `AUTH_DEV_LOGIN` บน production — และถึงตั้งไว้ระบบก็ไม่เปิดให้)
+- ตั้งค่าโปรเจ็ค (region, cron รายคืน) อยู่ใน `vercel.ts` ที่เดียว ห้ามมี `vercel.json` คู่กัน Vercel ไม่รองรับสองไฟล์พร้อมกัน
 - Preview deployment ควรชี้ไปที่ Sheet ทดสอบ ไม่ใช่ Sheet จริง
 - เข้าด้วยชื่อผู้ใช้/รหัสผ่าน (ใช้ระหว่างยังไม่มี Google OAuth ได้): รัน `pnpm sheet:setup` เพื่อสร้างแท็บ `Logins` (หรือสร้างเองโดยมีหัวคอลัมน์
   `username`, `email`, `password_hash`) แล้วผู้ดูแลระบบตั้งชื่อ/รหัสผ่าน/สิทธิ์ได้ที่หน้า "กำหนดสิทธิ์ผู้ใช้" โดยไม่ต้องมีบัญชี Google ระบบจะเพิ่มผู้ใช้

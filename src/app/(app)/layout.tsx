@@ -65,7 +65,7 @@ async function hasPasswordLogin(user: User): Promise<boolean> {
   return logins.some((l) => normalizeEmail(l.email) === normalizeEmail(user.email));
 }
 
-/** Bottom of the rail: who is signed in, change password (name + password sign-ins), and sign out. */
+/** Bottom of the rail: who is signed in, reload the Sheet's data, change password (name + password sign-ins), and sign out. */
 async function RailUser() {
   const user = await getSessionUser();
   const withPassword = await hasPasswordLogin(user);
@@ -78,6 +78,7 @@ async function RailUser() {
           <span className="block truncate text-xs text-foreground/60">{ROLE_LABEL[user.role]}</span>
         </span>
       </div>
+      <RefreshButton rail />
       {withPassword && <ChangePasswordButton rail />}
       <LogoutButton rail />
     </>

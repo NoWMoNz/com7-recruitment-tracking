@@ -1,5 +1,5 @@
 import "server-only";
-import type { sheets_v4 } from "googleapis";
+import type { sheets_v4 } from "@googleapis/sheets";
 import type { SheetsValuesApi } from "@/lib/repo/sheets-repo";
 import { createSheetsClient, requireEnv } from "./google-auth";
 
